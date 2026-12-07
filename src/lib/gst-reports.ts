@@ -285,7 +285,11 @@ export function itcReconciliation(orgId: string, period: string): ItcReport {
       const r = records2b[idx];
       const booksTax = round2(p.tax_total);
       const r2bTax = round2(r.total_tax);
-      const status: ItcStatus = Math.abs(booksTax - r2bTax) < 0.5 ? 'MATCHED' : 'AMOUNT_MISMATCH';
+      const taxableBooks = round2(p.subtotal);
+      const taxable2b = round2(r.taxable_value);
+      const taxMatches = Math.abs(booksTax - r2bTax) < 0.5;
+      const taxableMatches = Math.abs(taxableBooks - taxable2b) < 0.5;
+      const status: ItcStatus = taxMatches && taxableMatches ? 'MATCHED' : 'AMOUNT_MISMATCH';
       rows.push({
         status,
         invoice_no: p.number,
@@ -295,8 +299,8 @@ export function itcReconciliation(orgId: string, period: string): ItcReport {
         books_tax: booksTax,
         gstr2b_tax: r2bTax,
         diff: round2(booksTax - r2bTax),
-        taxable_books: round2(p.subtotal),
-        taxable_2b: round2(r.taxable_value),
+        taxable_books: taxableBooks,
+        taxable_2b: taxable2b,
       });
     } else {
       rows.push({
