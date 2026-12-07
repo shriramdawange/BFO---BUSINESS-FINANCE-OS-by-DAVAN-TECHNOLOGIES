@@ -50,7 +50,7 @@ const MONTHS: Record<string, number> = {
   sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11,
   dec: 12, december: 12,
 };
-const GST_RATE_RE = /\b(\d{12}(?:\.\d+)?)\s*%/g;
+const GST_RATE_RE = /\b(\d{1,2}(?:\.\d+)?)\s*%/g;
 const TOTAL_RE =
   /\b(?:grand\s+total|total\s+amount\s+payable|net\s+payable|total\s+tax\s+invoice\s+value|total\s+amount|total)\s*[:\-]?\s*(?:inr|rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)\b/i;
 const SUBTOTAL_RE =
@@ -64,11 +64,17 @@ function parseAmount(s: string): number {
 
 function toISO(d: number, m: number, y: number): string {
   if (y < 100) y += 2000;
-  if (m > 12) [d, m] = [m, d]; // swap for dd-mm ambiguity only when needed
-  const mm = String(m).padStart(2, '0');
-  const dd = String(d).padStart(2, '0');
+  // Indian invoice convention is DD-MM-YYYY; swap only when the second
+  // component cannot be a month and the first can.
+  if (m > 12 && d <= 12) [d, m] = [m, d];
   if (m < 1 || m > 12 || d < 1 || d > 31) return '';
-  return `${y}-${mm}-${dd}`;
+  const date = new Date(Date.UTC(y, m - 1, d));
+  if (
+    date.getUTCFullYear() !== y ||
+    date.getUTCMonth() !== m - 1 ||
+    date.getUTCDate() !== d
+  ) return '';
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
 function extractDate(text: string): { value: string; confidence: number } {
@@ -229,10 +235,15 @@ export function parseInvoiceText(text: string, filename: string | null = null): 
 
   const subtotal = subM ? parseAmount(subM[1]) : round2(computedSubtotal);
   const tax_total = taxM ? parseAmount(taxM[1]) : round2(computedTax);
-  let total = totM ? parseAmount(totM[1]) : round2(subtotal + tax_total);
-  if (totM && Math.abs(total - (subtotal + tax_total)) > 1 && !subM && !taxM) {
-    // total parsed but components missing — derive components proportionally
-    total = parseAmount(totM[1]);
+  const total = totM ? parseAmount(totM[1]) : round2(subtotal + tax_total);
+  if (items.length && Math.abs(computedSubtotal - subtotal) > 1) {
+    warnings.push('Line-item values do not reconcile to the extracted taxable subtotal.');
+  }
+  if (items.length && Math.abs(computedTax - tax_total) > 1) {
+    warnings.push('Line-item GST does not reconcile to the extracted tax total.');
+  }
+  if (Math.abs((subtotal + tax_total) - total) > 1) {
+    warnings.push('Extracted subtotal plus tax does not equal the extracted invoice total.');
   }
 
   const fieldConfs = [
