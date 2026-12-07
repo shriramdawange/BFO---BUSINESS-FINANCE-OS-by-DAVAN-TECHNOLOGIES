@@ -6,8 +6,8 @@ import Link from 'next/link';
 import { PageHeader, Field, Card, ErrorNote } from '@/components/ui';
 import { useToast } from '@/components/toast';
 import { money, todayISO, addDays, round2 } from '@/lib/format';
-import { STATE_CODES } from '@/lib/gst';
-import { Plus, Trash2, Save, Send, Loader2, ArrowLeft } from 'lucide-react';
+import { STATE_CODES, isValidGstin } from '@/lib/gst';
+import { Plus, Trash2, Save, Send, Loader2, ArrowLeft, CheckCircle2, XCircle } from 'lucide-react';
 
 interface Product {
   id: string;
@@ -233,6 +233,32 @@ export default function InvoiceForm({
                 </Field>
               )}
             </div>
+            {customerId && customer ? (
+              <div
+                className={`mt-4 flex flex-wrap items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold ${
+                  customer.gstin && isValidGstin(customer.gstin)
+                    ? 'border-[#cce9dc] bg-[#e9f6f0] text-[#16835d]'
+                    : 'border-[#fecdcd] bg-[#feecec] text-[#d92d20]'
+                }`}
+              >
+                {customer.gstin && isValidGstin(customer.gstin) ? (
+                  <>
+                    <CheckCircle2 size={14} className="shrink-0" />
+                    GSTIN valid · {STATE_CODES[customer.state_code] || customer.state_code}
+                    <span className="font-normal text-[#16835d]/80">
+                      · {interState ? 'Inter-state supply → IGST applies' : 'Intra-state supply → CGST + SGST split'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <XCircle size={14} className="shrink-0" />
+                    <span className="font-normal">
+                      Unregistered or invalid GSTIN → B2C invoice, no input tax credit
+                    </span>
+                  </>
+                )}
+              </div>
+            ) : null}
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <Field label="Issue date">
                 <input type="date" className="input" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />

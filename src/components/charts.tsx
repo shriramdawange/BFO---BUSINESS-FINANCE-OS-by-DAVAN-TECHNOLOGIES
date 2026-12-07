@@ -8,7 +8,7 @@ export function BarChart({
   data,
   height = 180,
   format = (n: number) => String(Math.round(n)),
-  color = '#4f46e5',
+  color = '#f36f21',
   color2,
 }: {
   data: Array<{ label: string; value: number; value2?: number }>;
@@ -70,7 +70,7 @@ export function BarChart({
 export function LineChart({
   data,
   height = 160,
-  color = '#4f46e5',
+  color = '#f36f21',
   format = (n: number) => String(Math.round(n)),
 }: {
   data: Array<{ label: string; value: number }>;
@@ -193,7 +193,7 @@ export function ProgressBar({ value, tone = 'brand' }: { value: number; tone?: s
   );
 }
 
-export function Sparkline({ values, color = '#4f46e5', width = 90, height = 28 }: { values: number[]; color?: string; width?: number; height?: number }) {
+export function Sparkline({ values, color = '#f36f21', width = 90, height = 28 }: { values: number[]; color?: string; width?: number; height?: number }) {
   if (values.length < 2) return null;
   const max = Math.max(...values);
   const min = Math.min(...values);
