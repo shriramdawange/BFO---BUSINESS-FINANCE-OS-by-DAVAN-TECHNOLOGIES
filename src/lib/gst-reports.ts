@@ -52,9 +52,11 @@ export function gstr1(orgId: string, period: string): Gstr1Summary {
   const rows: Gstr1Row[] = invoices.map((inv) => {
     // Split tax by inter-state determination
     const inter = inv.pos_state_code && inv.pos_state_code !== orgStateCode(orgId);
+    const lineTax = round2(inv.tax_total);
+    const cgst = round2(lineTax / 2);
     const split = inter
-      ? { cgst: 0, sgst: 0, igst: round2(inv.tax_total) }
-      : { cgst: round2(inv.tax_total / 2), sgst: round2(inv.tax_total / 2), igst: 0 };
+      ? { cgst: 0, sgst: 0, igst: lineTax }
+      : { cgst, sgst: round2(lineTax - cgst), igst: 0 };
     const hasGstin = isValidGstin(inv.customer_gstin);
     const type: Gstr1Row['type'] = hasGstin ? 'B2B' : 'B2C';
     return {
@@ -120,7 +122,7 @@ export interface Gstr3BSummary {
     cgst: number;
     sgst: number;
     igst: number;
-    itcAvailable: number;
+    purchaseTaxRecorded: number;
   };
   payable: {
     cgst: number;
@@ -131,6 +133,7 @@ export interface Gstr3BSummary {
     cashPayable: number;
   };
   itcReversed: number;
+  warnings: string[];
 }
 
 export function gstr3b(orgId: string, period: string): Gstr3BSummary {
@@ -182,7 +185,7 @@ export function gstr3b(orgId: string, period: string): Gstr3BSummary {
       cgst: cgstItc,
       sgst: sgstItc,
       igst: igstItc,
-      itcAvailable: itcTotal,
+      purchaseTaxRecorded: itcTotal,
     },
     payable: {
       cgst: payableCgst,
@@ -193,6 +196,11 @@ export function gstr3b(orgId: string, period: string): Gstr3BSummary {
       cashPayable: round2(payableCgst + payableSgst + payableIgst),
     },
     itcReversed: 0,
+    warnings: [
+      'This is an indicative calculation from recorded purchases, not a determination of eligible input tax credit.',
+      'Blocked credits, reversals, supplier compliance conditions, amendments and statutory utilisation order are not modelled.',
+      'Review the source invoices and GSTR-2B and have a qualified GST professional verify the return before filing.',
+    ],
   };
 }
 
