@@ -20,7 +20,7 @@
 
 @layer components {
   .card {
-    @apply bg-white rounded-xl border border-ink-200 shadow-card;
+    @apply bg-white rounded-2xl border border-ink-200 shadow-card;
   }
   .btn {
     @apply inline-flex items-center justify-center gap-2 rounded-lg text-sm font-semibold
@@ -28,7 +28,8 @@
       disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap;
   }
   .btn-primary {
-    @apply btn bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-800 px-4 py-2.5;
+    /* ink label: white on #F36F21 is ~3:1 (fails AA); ink = 5.5:1 */
+    @apply btn bg-brand-600 text-ink-900 hover:bg-brand-700 active:bg-brand-800 px-4 py-2.5;
   }
   .btn-secondary {
     @apply btn bg-white text-ink-700 border border-ink-300 hover:bg-ink-50 px-4 py-2.5;
@@ -43,7 +44,7 @@
     @apply px-3 py-1.5 text-xs;
   }
   .input {
-    @apply w-full rounded-lg border border-ink-300 bg-white px-3.5 py-2.5 text-sm text-ink-900
+    @apply w-full rounded-xl border border-ink-300 bg-white px-3.5 py-2.5 text-sm text-ink-900
       placeholder:text-ink-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100;
   }
   .label {

@@ -195,13 +195,13 @@ export default async function DashboardPage({
             </div>
             <div className="flex items-center gap-3 text-[11px] font-medium text-ink-500">
               <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-brand-600" /> Revenue</span>
-              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-violet-400" /> Purchases</span>
+              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#7c5cfc]" /> Purchases</span>
             </div>
           </div>
           <BarChart
             data={series.map((s) => ({ label: s.label, value: s.revenue, value2: s.expense }))}
-            color="#4f46e5"
-            color2="#a78bfa"
+            color="#f36f21"
+            color2="#7c5cfc"
             height={190}
           />
         </Card>
@@ -215,10 +215,10 @@ export default async function DashboardPage({
               centerValue={compactMoney(ar)}
               centerLabel="outstanding"
               segments={[
-                { label: 'Current', value: round2(aging.current), color: '#10b981' },
-                { label: '1–30d late', value: round2(aging.d30), color: '#f59e0b' },
-                { label: '31–60d late', value: round2(aging.d60), color: '#f97316' },
-                { label: '60d+ late', value: round2(aging.d90), color: '#e11d48' },
+                { label: 'Current', value: round2(aging.current), color: '#16835d' },
+                { label: '1–30d late', value: round2(aging.d30), color: '#f5a524' },
+                { label: '31–60d late', value: round2(aging.d60), color: '#f97f3d' },
+                { label: '60d+ late', value: round2(aging.d90), color: '#e5484d' },
               ].filter((s) => s.value > 0)}
             />
           </div>

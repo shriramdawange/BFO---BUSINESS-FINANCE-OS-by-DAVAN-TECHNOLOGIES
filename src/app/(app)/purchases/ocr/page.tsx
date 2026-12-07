@@ -156,7 +156,7 @@ export default function OcrCapturePage() {
   }
 
   const confPct = result ? Math.round(result.confidence * 100) : 0;
-  const confTone = confPct >= 85 ? 'green' : confPct >= 60 ? 'amber' : 'red';
+  const confTone = confPct >= 90 ? 'green' : confPct >= 70 ? 'amber' : 'red';
 
   return (
     <div className="max-w-5xl">

@@ -26,7 +26,7 @@ export default async function LandingPage() {
       <header className="sticky top-0 z-40 border-b border-ink-200 bg-white/85 backdrop-blur no-print">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-brand-500 to-violet-600 font-black text-white">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 font-black text-white">
               B
             </div>
             <div>
@@ -51,7 +51,7 @@ export default async function LandingPage() {
           </span>
           <h1 className="mx-auto mt-6 max-w-3xl text-4xl font-black tracking-tight text-ink-900 sm:text-5xl sm:leading-[1.1]">
             The operating system for{' '}
-            <span className="bg-gradient-to-r from-brand-600 to-violet-600 bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-brand-600 to-brand-400 bg-clip-text text-transparent">
               SME finances
             </span>
           </h1>

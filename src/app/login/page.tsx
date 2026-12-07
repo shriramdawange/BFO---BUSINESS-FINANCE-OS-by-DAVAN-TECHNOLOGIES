@@ -48,7 +48,7 @@ export default function LoginPage() {
         <div className="absolute -bottom-32 -left-20 h-96 w-96 rounded-full bg-violet-600/20 blur-3xl" />
         <div className="relative">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-violet-600 text-lg font-black text-white">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-600 text-lg font-black text-white">
               B
             </div>
             <div>
@@ -83,7 +83,7 @@ export default function LoginPage() {
       <div className="flex items-center justify-center bg-white px-5 py-10 sm:px-10">
         <div className="w-full max-w-md">
           <div className="lg:hidden mb-6 flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-brand-500 to-violet-600 font-black text-white">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-600 font-black text-white">
               B
             </div>
             <div>

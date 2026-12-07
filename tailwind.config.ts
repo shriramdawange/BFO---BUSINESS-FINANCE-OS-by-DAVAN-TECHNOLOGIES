@@ -5,35 +5,38 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        // DAVAN brand — orange (matches Figma file variables; white text on
+        // #F36F21 fails AA at 14px, so primary buttons use ink labels)
         brand: {
-          50: '#eef2ff',
-          100: '#e0e7ff',
-          200: '#c7d2fe',
-          300: '#a5b4fc',
-          400: '#818cf8',
-          500: '#6366f1',
-          600: '#4f46e5',
-          700: '#4338ca',
-          800: '#3730a3',
-          900: '#312e81',
-          950: '#1e1b4b',
+          50: '#fff1e8', // nav-active tint
+          100: '#ffeadb',
+          200: '#ffd5b8',
+          300: '#ffb785',
+          400: '#fc9a5a',
+          500: '#f97f3d',
+          600: '#f36f21', // primary
+          700: '#d95f16', // hover
+          800: '#b44d10',
+          900: '#96400f',
+          950: '#5c2408',
         },
         ink: {
-          50: '#f8fafc',
-          100: '#f1f5f9',
-          200: '#e2e8f0',
-          300: '#cbd5e1',
-          400: '#94a3b8',
-          500: '#64748b',
-          600: '#475569',
-          700: '#334155',
-          800: '#1e293b',
-          900: '#0f172a',
-          950: '#020617',
+          50: '#f5f6f8', // page background
+          100: '#eef0f3',
+          200: '#e6e9ef', // border
+          300: '#d0d5dd',
+          400: '#98a2b3', // on-dark muted
+          500: '#667085', // text secondary
+          600: '#475467',
+          700: '#344054',
+          800: '#1d2939',
+          900: '#111827', // text primary / sidebar
+          950: '#111827',
         },
       },
       fontFamily: {
         sans: [
+          'Manrope',
           'ui-sans-serif',
           'system-ui',
           '-apple-system',
