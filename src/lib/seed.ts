@@ -95,6 +95,14 @@ function calcTotals(items: SeedItem[], interState: boolean) {
 // ---------- seed ----------
 
 export function runSeed(): void {
+  if (process.env.NODE_ENV === 'production') {
+    const existing = db.prepare(
+      'SELECT (SELECT COUNT(*) FROM users) + (SELECT COUNT(*) FROM organizations) AS total',
+    ).get() as { total: number };
+    if (existing.total > 0 && process.env.BFO_ALLOW_DESTRUCTIVE_SEED !== 'true') {
+      throw new Error('Refusing to wipe production business data. Set BFO_ALLOW_DESTRUCTIVE_SEED=true only for a controlled recovery.');
+    }
+  }
   srand(20261207);
   wipeAll();
 
