@@ -112,7 +112,7 @@ export function AppShell({
   const nav = (
     <nav className="flex h-full flex-col gap-1 overflow-y-auto px-3 py-4">
       <div className="mb-4 flex items-center gap-2.5 px-2">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-brand-500 to-violet-600 text-sm font-black text-white shadow">
+        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-sm font-black text-white shadow">
           B
         </div>
         <div className="min-w-0">
@@ -126,7 +126,7 @@ export function AppShell({
         if (!items.length) return null;
         return (
           <div key={group.section} className="mb-3">
-            <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-ink-500">
+            <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-ink-400">
               {group.section}
             </p>
             {items.map((item) => {
@@ -139,12 +139,15 @@ export function AppShell({
                   onClick={() => setMobileOpen(false)}
                   className={`mb-0.5 flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                     active
-                      ? 'bg-brand-600 text-white shadow-sm'
+                      ? 'bg-brand-50 text-brand-700 font-semibold'
                       : 'text-ink-300 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   <Icon size={16} className="shrink-0" />
                   {item.label}
+                  {active ? (
+                    <span className="ml-auto h-1.5 w-1.5 rounded-full bg-brand-500" aria-hidden />
+                  ) : null}
                 </Link>
               );
             })}
@@ -251,7 +254,7 @@ export function AppShell({
             </Link>
             <div className="relative">
               <button onClick={() => setUserOpen(!userOpen)} className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-ink-100">
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-violet-600 text-xs font-bold text-white">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">
                   {initials(user.name)}
                 </div>
                 <div className="hidden text-left sm:block">

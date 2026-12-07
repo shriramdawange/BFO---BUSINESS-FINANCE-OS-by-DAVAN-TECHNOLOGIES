@@ -1,4 +1,9 @@
 import type { Metadata, Viewport } from 'next';
+import '@fontsource/manrope/400.css';
+import '@fontsource/manrope/500.css';
+import '@fontsource/manrope/600.css';
+import '@fontsource/manrope/700.css';
+import '@fontsource/manrope/800.css';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -12,7 +17,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#4f46e5',
+  themeColor: '#f36f21',
   width: 'device-width',
   initialScale: 1,
 };

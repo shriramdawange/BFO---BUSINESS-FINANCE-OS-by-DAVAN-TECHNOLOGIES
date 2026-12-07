@@ -4,12 +4,13 @@ import React from 'react';
 import { X } from 'lucide-react';
 
 export function Badge({ children, tone = 'gray' }: { children: React.ReactNode; tone?: string }) {
+  // Traffic-light palette — exact spec tokens (docs/DESIGN-UX-SPEC.md §2)
   const tones: Record<string, string> = {
     gray: 'bg-ink-100 text-ink-700 border-ink-200',
-    green: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    red: 'bg-rose-50 text-rose-700 border-rose-200',
-    amber: 'bg-amber-50 text-amber-700 border-amber-200',
-    blue: 'bg-sky-50 text-sky-700 border-sky-200',
+    green: 'bg-[#e9f6f0] text-[#16835d] border-[#cce9dc]',
+    red: 'bg-[#feecec] text-[#d92d20] border-[#fecdcd]',
+    amber: 'bg-[#fff6e5] text-[#b54708] border-[#fadcbe]',
+    blue: 'bg-[#eaf2ff] text-[#175cd3] border-[#cfe0ff]',
     indigo: 'bg-brand-50 text-brand-700 border-brand-200',
     violet: 'bg-violet-50 text-violet-700 border-violet-200',
   };
@@ -30,16 +31,18 @@ const STATUS_TONES: Record<string, string> = {
   PAID: 'green',
   PARTIAL: 'amber',
   OVERDUE: 'red',
-  CANCELLED: 'red',
+  CANCELLED: 'gray',
   RECEIVED: 'blue',
   OPEN: 'gray',
   IN_PROGRESS: 'blue',
   BLOCKED: 'red',
   DONE: 'green',
   FILED: 'green',
+  PENDING: 'amber',
+  MISMATCH: 'red',
   READY: 'blue',
   MATCHED: 'green',
-  AMOUNT_MISMATCH: 'amber',
+  AMOUNT_MISMATCH: 'red',
   IN_BOOKS_NOT_2B: 'red',
   IN_2B_NOT_BOOKS: 'violet',
   HEALTHY: 'green',
@@ -98,9 +101,9 @@ export function StatCard({
 }) {
   const toneCls = {
     default: 'text-ink-900',
-    green: 'text-emerald-600',
-    red: 'text-rose-600',
-    amber: 'text-amber-600',
+    green: 'text-[#16835d]',
+    red: 'text-[#e5484d]',
+    amber: 'text-[#b54708]',
     brand: 'text-brand-600',
   }[tone];
   return (
@@ -166,7 +169,7 @@ export function Modal({
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:p-8 no-print">
       <div className="fixed inset-0 bg-ink-950/50 backdrop-blur-[2px]" onClick={onClose} />
       <div
-        className={`relative z-10 w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} animate-fade-up rounded-xl bg-white shadow-pop`}
+        className={`relative z-10 w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} animate-fade-up rounded-2xl bg-white shadow-pop`}
         role="dialog"
         aria-modal="true"
       >
