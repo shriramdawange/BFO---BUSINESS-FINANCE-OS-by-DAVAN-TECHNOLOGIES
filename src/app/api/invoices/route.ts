@@ -204,7 +204,7 @@ export async function POST(req: Request) {
             total,
             created_by: ctx.auth.user.id,
           },
-          items.map((it) => ({ product_id: it.product_id, line_net: it.qty * it.unit_price, tax_amount: 0 })),
+          items.map((it) => ({ product_id: it.product_id, qty: it.qty, line_net: computeLine(it, interState).taxable, tax_amount: computeLine(it, interState).tax })),
         );
         for (const it of items) {
           if (!it.product_id) continue;
