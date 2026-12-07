@@ -167,7 +167,7 @@ export default async function ClientWorkspacePage({
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Kpi label="GSTR-1 invoices" value={String(gstr1(id, period).rows.length)} sub={period} />
             <Kpi label="Output tax" value={compactMoney(gstr3b(id, period).outward.cgst + gstr3b(id, period).outward.sgst + gstr3b(id, period).outward.igst)} sub="this period" />
-            <Kpi label="ITC available" value={compactMoney(gstr3b(id, period).inward.itcAvailable)} tone="green" />
+            <Kpi label="Purchase tax recorded" value={compactMoney(gstr3b(id, period).inward.purchaseTaxRecorded)} tone="green" />
             <Kpi label="ITC match score" value={`${itc.score}%`} tone={itc.score >= 90 ? 'green' : itc.score >= 70 ? 'amber' : 'red'} />
           </div>
 
