@@ -95,8 +95,8 @@ function GstOverview({
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <MiniStat label="Outward taxable" value={money(g3.outward.taxable)} />
           <MiniStat label="Output tax" value={money(g3.outward.cgst + g3.outward.sgst + g3.outward.igst)} tone="amber" />
-          <MiniStat label="Eligible ITC" value={money(g3.inward.itcAvailable)} tone="green" />
-          <MiniStat label="Cash payable" value={money(g3.payable.total)} tone={g3.payable.total > 0 ? 'red' : 'green'} />
+          <MiniStat label="Purchase tax recorded" value={money(g3.inward.purchaseTaxRecorded)} tone="green" />
+          <MiniStat label="Indicative net amount" value={money(g3.payable.total)} tone={g3.payable.total > 0 ? 'amber' : 'green'} />
         </div>
 
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -245,6 +245,12 @@ function Gstr3bView({ orgId, period, canFile }: { orgId: string; period: string;
   return (
     <div className="grid gap-5 lg:grid-cols-3">
       <Card className="p-5 lg:col-span-2">
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          <p className="font-bold">Indicative calculation only — not a filing-ready GSTR-3B</p>
+          <ul className="mt-1 list-disc space-y-1 pl-4">
+            {g3.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+          </ul>
+        </div>
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-sm font-bold text-ink-800">3.1 · Outward supplies</h2>
           {canFile ? <FilingActions period={period} kind="GSTR3B" /> : null}
@@ -277,7 +283,7 @@ function Gstr3bView({ orgId, period, canFile }: { orgId: string; period: string;
           </tbody>
         </table>
 
-        <h2 className="mb-4 mt-8 text-sm font-bold text-ink-800">4 · Eligible input tax credit</h2>
+        <h2 className="mb-4 mt-8 text-sm font-bold text-ink-800">4 · Purchase tax recorded in books</h2>
         <table className="w-full">
           <thead>
             <tr className="border-b border-ink-200 bg-ink-50">
@@ -290,14 +296,14 @@ function Gstr3bView({ orgId, period, canFile }: { orgId: string; period: string;
           </thead>
           <tbody>
             <tr className="border-b border-ink-100">
-              <td className="td">All other ITC (purchases in period)</td>
+              <td className="td">Tax recorded on purchases (eligibility not verified)</td>
               <td className="td text-right tabular-nums">{money(g3.inward.taxable)}</td>
               <td className="td text-right tabular-nums">{money(g3.inward.igst)}</td>
               <td className="td text-right tabular-nums">{money(g3.inward.cgst)}</td>
               <td className="td text-right tabular-nums">{money(g3.inward.sgst)}</td>
             </tr>
             <tr>
-              <td className="td font-semibold">Total ITC available (4)</td>
+              <td className="td font-semibold">Total purchase tax recorded (4)</td>
               <td className="td text-right font-bold tabular-nums">{money(g3.inward.taxable)}</td>
               <td className="td text-right font-bold tabular-nums">{money(g3.inward.igst)}</td>
               <td className="td text-right font-bold tabular-nums">{money(g3.inward.cgst)}</td>
@@ -309,12 +315,12 @@ function Gstr3bView({ orgId, period, canFile }: { orgId: string; period: string;
 
       <div className="space-y-5">
         <Card className="p-5">
-          <h3 className="text-sm font-bold text-ink-800">6.1 · Payment of tax</h3>
+          <h3 className="text-sm font-bold text-ink-800">6.1 · Indicative tax position</h3>
           <dl className="mt-4 space-y-2.5 text-sm">
             <div className="flex justify-between"><dt className="text-ink-500">Output tax</dt><dd className="font-semibold tabular-nums">{money(g3.outward.cgst + g3.outward.sgst + g3.outward.igst)}</dd></div>
-            <div className="flex justify-between"><dt className="text-ink-500">ITC offset</dt><dd className="font-semibold tabular-nums text-emerald-600">−{money(g3.payable.itcOffset)}</dd></div>
+            <div className="flex justify-between"><dt className="text-ink-500">Assumed purchase-tax offset</dt><dd className="font-semibold tabular-nums text-emerald-600">−{money(g3.payable.itcOffset)}</dd></div>
             <div className="flex justify-between border-t border-ink-200 pt-2.5 text-base font-black">
-              <dt>Cash payable</dt><dd className={`tabular-nums ${g3.payable.total > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>{money(g3.payable.total)}</dd>
+              <dt>Indicative net amount</dt><dd className={`tabular-nums ${g3.payable.total > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>{money(g3.payable.total)}</dd>
             </div>
           </dl>
           <div className={`mt-4 flex items-start gap-2 rounded-lg p-3 text-xs ${
@@ -322,16 +328,16 @@ function Gstr3bView({ orgId, period, canFile }: { orgId: string; period: string;
           }`}>
             {g3.payable.total > 0 ? <AlertTriangle size={14} className="mt-0.5 shrink-0" /> : <CheckCircle2 size={14} className="mt-0.5 shrink-0" />}
             {g3.payable.total > 0
-              ? `Pay ₹${num(g3.payable.total)} via challan before the 20th to avoid interest.`
-              : 'Input credit fully covers output tax — no cash payment due.'}
+              ? `The current estimate is ₹${num(g3.payable.total)}. Verify eligible credits, utilisation and statutory liability before making any payment.`
+              : 'The simplified estimate is zero. This does not confirm that no statutory payment is due.'}
           </div>
         </Card>
         <Card className="p-5 text-xs text-ink-500">
           <p className="font-bold text-ink-700 mb-1.5">Notes</p>
           <ul className="space-y-1 list-disc pl-4">
-            <li>Values computed from posted journals — nothing manual to reconcile.</li>
+            <li>Values are derived from invoices and purchase entries recorded in this workspace.</li>
             <li>Reverse charge supplies are excluded from 3.1 in this build.</li>
-            <li>ITC claim is capped at eligible purchases in the period.</li>
+            <li>Blocked credits, reversals and statutory ITC eligibility are not calculated in this build.</li>
           </ul>
         </Card>
       </div>
