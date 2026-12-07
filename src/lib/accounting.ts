@@ -346,6 +346,7 @@ export function postPurchase(p: {
   // miscellaneous operating expense until the user classifies them otherwise.
   const lines: JLine[] = [];
   let allocatedBase = 0;
+  let largestBaseLineIndex = -1;
   for (const item of items) {
     const amount = round2(Number(item.line_net));
     if (!Number.isFinite(amount) || amount < 0) {
@@ -361,19 +362,25 @@ export function postPurchase(p: {
       if (!product) throw new Error('Purchase product is missing or belongs to another organisation');
     }
     lines.push({ accountId: target.id, debit: amount });
+    if (largestBaseLineIndex < 0 || amount > Number(lines[largestBaseLineIndex].debit || 0)) {
+      largestBaseLineIndex = lines.length - 1;
+    }
     allocatedBase = round2(allocatedBase + amount);
   }
 
-  // Keep invoice-level rounding in the same base account and reconcile exactly
-  // to the supplier payable. This avoids silently losing paise.
+  // Keep invoice-level rounding on the largest base line so a paise adjustment
+  // cannot create a negative debit on a small mixed inventory/expense line.
   const baseTotal = round2(p.total - p.tax_total);
   const rounding = round2(baseTotal - allocatedBase);
   if (Math.abs(rounding) >= 0.01) {
-    if (rounding < 0 && allocatedBase < Math.abs(rounding)) {
-      throw new Error('Purchase rounding adjustment exceeds the allocated base value');
+    if (largestBaseLineIndex < 0) {
+      lines.push({ accountId: expense.id, debit: baseTotal });
+    } else {
+      const currentDebit = Number(lines[largestBaseLineIndex].debit || 0);
+      const adjustedDebit = round2(currentDebit + rounding);
+      if (adjustedDebit < 0) throw new Error('Purchase rounding adjustment would make a base line negative');
+      lines[largestBaseLineIndex].debit = adjustedDebit;
     }
-    const target = items.some((item) => item.product_id) ? inventory : expense;
-    lines.push({ accountId: target.id, debit: rounding });
   }
   if (p.tax_total > 0) lines.push({ accountId: itc.id, debit: p.tax_total });
   lines.push({
