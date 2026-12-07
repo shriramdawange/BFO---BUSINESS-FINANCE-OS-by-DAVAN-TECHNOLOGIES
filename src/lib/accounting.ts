@@ -64,7 +64,15 @@ export function nextDocNumber(orgId: string, kind: 'INVOICE' | 'PURCHASE' | 'JOU
   const row = db
     .prepare('SELECT value FROM counters WHERE org_id = ? AND kind = ?')
     .get(orgId, kind) as { value: number } | undefined;
-  const next = (row?.value ?? 0) + 1;
+  // Never collide with documents that already exist (e.g. seeded sequences).
+  const table = kind === 'INVOICE' ? 'invoices' : kind === 'PURCHASE' ? 'purchases' : 'journal_entries';
+  let floor = 0;
+  try {
+    floor = (db.prepare(`SELECT COUNT(*) c FROM ${table} WHERE org_id = ?`).get(orgId) as { c: number }).c;
+  } catch {
+    floor = 0;
+  }
+  const next = Math.max((row?.value ?? 0) + 1, floor + 1);
   if (row) {
     db.prepare('UPDATE counters SET value = ? WHERE org_id = ? AND kind = ?').run(next, orgId, kind);
   } else {

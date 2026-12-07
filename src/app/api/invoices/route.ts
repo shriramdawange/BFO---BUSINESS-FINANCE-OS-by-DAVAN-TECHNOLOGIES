@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   const q = ctx.url.searchParams.get('q') || '';
   let sql = `SELECT i.*, (SELECT COUNT(*) FROM invoice_items WHERE invoice_id = i.id) AS item_count
              FROM invoices i WHERE i.org_id = ?`;
-  const args: unknown[] = [ctx.orgId];
+  const args: any[] = [ctx.orgId];
   if (status && status !== 'ALL') {
     if (status === 'OVERDUE') {
       sql += ` AND i.status IN ('SENT','PAID','PARTIAL') AND i.due_date < ? AND i.amount_paid < i.total`;
@@ -87,28 +87,30 @@ export async function POST(req: Request) {
   for (const raw of itemsIn) {
     const qty = Number(raw.qty);
     const price = Number(raw.unit_price);
-    if (!raw.description) return err('Every line needs a description', 422);
-    if (!Number.isFinite(qty) || qty <= 0) return err(`Invalid quantity for "${raw.description}"`, 422);
+    if (!raw.description && !raw.product_id) return err('Every line needs a description', 422);
+    if (!Number.isFinite(qty) || qty <= 0) return err(`Invalid quantity for "${raw.description || 'item'}"`, 422);
     if (!Number.isFinite(price) || price < 0) return err(`Invalid price for "${raw.description}"`, 422);
     let productId: string | null = null;
+    let pName: string | null = null;
     let hsn = raw.hsn_code ?? null;
     let unit = raw.unit || 'PCS';
     let gstRate = Number(raw.gst_rate) || 0;
     if (raw.product_id) {
       const p = db
-        .prepare('SELECT id, hsn_code, unit, gst_rate FROM products WHERE id = ? AND org_id = ?')
+        .prepare('SELECT id, name, hsn_code, unit, gst_rate FROM products WHERE id = ? AND org_id = ?')
         .get(raw.product_id, ctx.orgId) as
-        | { id: string; hsn_code: string | null; unit: string; gst_rate: number }
+        | { id: string; name: string; hsn_code: string | null; unit: string; gst_rate: number }
         | undefined;
       if (!p) return err('Product not found in catalogue', 404);
       productId = p.id;
+      pName = p.name;
       hsn = hsn || p.hsn_code;
       unit = p.unit;
       if (raw.gst_rate === undefined || raw.gst_rate === null || raw.gst_rate === '') gstRate = p.gst_rate;
     }
     items.push({
       product_id: productId,
-      description: String(raw.description).slice(0, 300),
+      description: String(raw.description || pName || 'Item').slice(0, 300),
       hsn,
       unit,
       qty,

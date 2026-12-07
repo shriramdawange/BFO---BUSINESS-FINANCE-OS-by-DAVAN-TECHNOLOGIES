@@ -48,5 +48,5 @@ export function listAudit(orgId: string, limit = 200): AuditRow[] {
       `SELECT id, user_name, action, entity, entity_id, details, created_at
        FROM audit_logs WHERE org_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?`,
     )
-    .all(orgId, limit) as AuditRow[];
+    .all(orgId, limit) as unknown as AuditRow[];
 }

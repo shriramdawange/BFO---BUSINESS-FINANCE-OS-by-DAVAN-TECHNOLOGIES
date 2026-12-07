@@ -60,5 +60,5 @@ export async function POST(req: Request) {
     return err(`Could not post entry: ${(e as Error).message}`, 500);
   }
   writeAudit({ orgId: ctx.orgId, userId: ctx.auth.user.id, userName: ctx.auth.user.name, action: 'JOURNAL_POSTED', entity: 'journal_entry', entityId: entryId, details: { memo: b.memo, amount: totalD } });
-  return json({ id: entryId }, 201);
+  return json({ ok: true, id: entryId }, 201);
 }

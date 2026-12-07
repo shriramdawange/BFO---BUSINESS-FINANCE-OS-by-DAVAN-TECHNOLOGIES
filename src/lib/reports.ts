@@ -26,21 +26,7 @@ function bounds(from?: string, to?: string): { from: string; to: string } {
 
 export function trialBalance(orgId: string, from?: string, to?: string): TrialBalance {
   const b = bounds(from, to);
-  const rows = db
-    .prepare(
-      `SELECT a.id AS account_id, a.code, a.name, a.type,
-              COALESCE(SUM(jl.debit), 0)  AS debit,
-              COALESCE(SUM(jl.credit), 0) AS credit
-       FROM accounts a
-       LEFT JOIN journal_lines jl ON jl.account_id = a.id
-       LEFT JOIN journal_entries je ON je.id = jl.entry_id AND je.entry_date BETWEEN ? AND ?
-       WHERE a.org_id = ? AND a.is_active = 1
-       GROUP BY a.id
-       ORDER BY a.code`,
-    )
-    .all(b.from, b.to, orgId) as TBLine[];
-  // Fix: the join condition above filters je but SUM happens over joined rows —
-  // recompute properly with a clean query to avoid double counting.
+  // Correlated subquery per account keeps period filtering exact (no join fan-out).
   const clean = db
     .prepare(
       `SELECT a.id AS account_id, a.code, a.name, a.type,
@@ -54,16 +40,14 @@ export function trialBalance(orgId: string, from?: string, to?: string): TrialBa
        WHERE a.org_id = ? AND a.is_active = 1
        ORDER BY a.code`,
     )
-    .all(b.from, b.to, b.from, b.to, orgId) as Array<{
+    .all(b.from, b.to, b.from, b.to, orgId) as unknown as Array<{
     account_id: string;
     code: string;
     name: string;
     type: string;
     debit: number;
     credit: number;
-  }>;
-  void rows;
-  const lines: TBLine[] = clean.map((r) => ({
+  }>;  const lines: TBLine[] = clean.map((r) => ({
     ...r,
     debit: round2(r.debit),
     credit: round2(r.credit),
@@ -175,14 +159,14 @@ export function accountLedger(orgId: string, accountId: string, from?: string, t
   const b = bounds(from, to);
   const rows = db
     .prepare(
-      `SELECT je.entry_id, je.entry_date AS date, je.memo, je.ref_type, je.ref_id,
+      `SELECT je.id AS entry_id, je.entry_date AS date, je.memo, je.ref_type, je.ref_id,
               jl.debit, jl.credit
        FROM journal_lines jl
        JOIN journal_entries je ON je.id = jl.entry_id
        WHERE jl.account_id = ? AND je.org_id = ? AND je.entry_date BETWEEN ? AND ?
        ORDER BY je.entry_date, je.rowid`,
     )
-    .all(accountId, orgId, b.from, b.to) as LedgerRow[];
+    .all(accountId, orgId, b.from, b.to) as unknown as LedgerRow[];
   let running = 0;
   return rows.map((r) => {
     running = round2(running + r.debit - r.credit);

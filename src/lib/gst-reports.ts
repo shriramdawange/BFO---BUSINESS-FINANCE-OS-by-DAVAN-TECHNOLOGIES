@@ -365,7 +365,7 @@ export function listFilings(orgId: string, limit = 12): FilingRow[] {
       `SELECT id, period, kind, status, filed_at FROM gst_filings
        WHERE org_id = ? ORDER BY period DESC, kind LIMIT ?`,
     )
-    .all(orgId, limit) as FilingRow[];
+    .all(orgId, limit) as unknown as FilingRow[];
 }
 
 export function upsertFiling(

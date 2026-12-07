@@ -70,6 +70,12 @@ export function addDays(iso: string, days: number): string {
   return todayISO(d);
 }
 
+export function daysAgo(n: number, base: Date = new Date()): string {
+  const d = new Date(base);
+  d.setDate(d.getDate() - n);
+  return todayISO(d);
+}
+
 export function daysBetween(a: string, b: string): number {
   const da = new Date(`${a.slice(0, 10)}T00:00:00`).getTime();
   const dbv = new Date(`${b.slice(0, 10)}T00:00:00`).getTime();

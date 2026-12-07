@@ -39,7 +39,7 @@ export async function createSession(userId: string): Promise<string> {
     httpOnly: true,
     sameSite: 'lax',
     path: '/',
-    expires,
+    expires: new Date(expires),
     secure: process.env.NODE_ENV === 'production' && process.env.INSECURE_TLS !== '1',
   });
   return token;
@@ -90,25 +90,46 @@ export async function getAuth(): Promise<AuthContext | null> {
        WHERE m.user_id = ? AND m.status = 'ACTIVE'
        ORDER BY CASE m.role WHEN 'OWNER' THEN 0 WHEN 'MANAGER' THEN 1 WHEN 'STAFF' THEN 2 ELSE 3 END`,
     )
-    .all(row.id) as Membership[];
+    .all(row.id) as unknown as Membership[];
+  const plainMemberships = memberships.map((m) => ({ ...m }));
   return {
     user: { id: row.id, name: row.name, email: row.email, type: row.type, title: row.title },
-    memberships,
-    primaryOrg: memberships[0] ?? null,
+    memberships: plainMemberships,
+    primaryOrg: plainMemberships[0] ?? null,
   };
 }
 
-/** Which org does this request operate on? Honors ?orgId= / x-org-id. */
-export function resolveOrgId(auth: AuthContext, url: URL): string | null {
-  const requested =
-    url.searchParams.get('orgId') ||
-    (url.searchParams.get('org') ?? null);
+/**
+ * Which org does this request operate on?
+ * Priority: ?orgId= query → bfo_org cookie (client switcher) → primary membership.
+ */
+export async function resolveOrgId(auth: AuthContext, url: URL): Promise<string | null> {
+  const requested = url.searchParams.get('orgId') || url.searchParams.get('org');
   if (requested) {
-    const m = auth.memberships.find((x) => x.org_id === requested);
-    if (m) return m.org_id;
-    return null; // asked for an org we don't belong to
+    return auth.memberships.some((x) => x.org_id === requested) ? requested : null;
+  }
+  try {
+    const jar = await cookies();
+    const c = jar.get('bfo_org')?.value;
+    if (c && auth.memberships.some((m) => m.org_id === c)) return c;
+  } catch {
+    /* no cookie store */
   }
   return auth.primaryOrg?.org_id ?? null;
+}
+
+/** Set the active workspace cookie (must be a membership of the user). */
+export async function setActiveOrg(auth: AuthContext, orgId: string): Promise<boolean> {
+  if (!auth.memberships.some((m) => m.org_id === orgId)) return false;
+  const jar = await cookies();
+  jar.set('bfo_org', orgId, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 60 * 60 * 24 * 30,
+    secure: process.env.NODE_ENV === 'production' && process.env.INSECURE_TLS !== '1',
+  });
+  return true;
 }
 
 export function roleFor(auth: AuthContext, orgId: string): Role | null {

@@ -23,9 +23,10 @@ export async function POST(req: Request) {
   if (ctx instanceof Response) return ctx;
   const b = await readJson(req);
   const email = String(b.email || '').trim().toLowerCase();
-  const name = String(b.name || '').trim();
+  let name = String(b.name || '').trim();
   const role = String(b.role || 'STAFF');
-  if (!email || !name) return err('Name and email are required', 422);
+  if (!email) return err('Email is required', 422);
+  if (!name) name = email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
   if (!['OWNER', 'MANAGER', 'STAFF', 'ACCOUNTANT'].includes(role)) return err('Invalid role', 422);
   if (role === 'OWNER' && ctx.role !== 'OWNER') return err('Only owners can invite owners', 403);
 
@@ -34,7 +35,7 @@ export async function POST(req: Request) {
     | undefined;
   const tempPassword = b.password ? String(b.password) : `bfo-${Math.random().toString(36).slice(2, 8)}`;
   if (!user) {
-    if (String(b.password || '').length < 6) return err('Password must be at least 6 characters', 422);
+    if (b.password && String(b.password).length < 6) return err('Password must be at least 6 characters', 422);
     const userId = newId('usr');
     db.prepare('INSERT INTO users (id, name, email, password_hash, type) VALUES (?, ?, ?, ?, ?)').run(
       userId,

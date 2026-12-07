@@ -9,7 +9,7 @@ export async function GET(req: Request) {
   const status = ctx.url.searchParams.get('status');
   let sql = `SELECT t.*, o.name AS org_name FROM tasks t JOIN organizations o ON o.id = t.org_id
              WHERE t.org_id = ?`;
-  const args: unknown[] = [ctx.orgId];
+  const args: any[] = [ctx.orgId];
   if (status && status !== 'ALL') {
     sql += ' AND t.status = ?';
     args.push(status);

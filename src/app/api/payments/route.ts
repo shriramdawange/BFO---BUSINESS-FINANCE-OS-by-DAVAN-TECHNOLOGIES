@@ -10,7 +10,7 @@ export async function GET(req: Request) {
   if (ctx instanceof Response) return ctx;
   const direction = ctx.url.searchParams.get('direction');
   let sql = 'SELECT * FROM payments WHERE org_id = ?';
-  const args: unknown[] = [ctx.orgId];
+  const args: any[] = [ctx.orgId];
   if (direction === 'IN' || direction === 'OUT') {
     sql += ' AND direction = ?';
     args.push(direction);

@@ -35,7 +35,7 @@ export async function guard(
   const auth = await getAuth();
   if (!auth) return err('Not authenticated', 401);
   const url = new URL(req.url);
-  const orgId = resolveOrgId(auth, url);
+  const orgId = await resolveOrgId(auth, url);
   if (!orgId) return err('No accessible workspace for this request', 404);
   const role = roleFor(auth, orgId);
   if (!role) return err('Not a member of this workspace', 403);

@@ -160,7 +160,7 @@ function extractItems(text: string): OcrLineItem[] {
     }
     // Pattern A: description ... qty x rate ... gst% ... amount
     const a = l.match(
-      /^(.+?)\s*[|,\t]\s*(?:HSN[:\s]*)?(\d{4,8})?\s*[|,\t]?\s*(\d+(?:\.\d+)?)\s*(pcs|nos|kg|mtr|ltr|box|set|pkt)?\s*[x×@]\s*(\d+(?:\.\d+)?)\s*[|,\t]?\s*(\d+(?:\.\d+)?)?\s*%?\s*(?:[|,=\t]\s*(\d+(?:\.\d+)?))?$/i,
+      /^(.+?)\s*[|,\t]\s*(?:HSN[:\s]*)?(\d{4,8})?\s*[|,\t]?\s*(\d+(?:\.\d+)?)\s*([a-z]{1,6})?\s*[x×@]\s*(\d+(?:\.\d+)?)\s*[|,\t]?\s*(\d+(?:\.\d+)?)?\s*%?\s*(?:[|,=\t]\s*(\d+(?:\.\d+)?))?$/i,
     );
     if (a) {
       const qty = parseFloat(a[3]);

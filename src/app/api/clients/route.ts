@@ -15,7 +15,7 @@ export async function GET(req: Request) {
     .prepare(
       `SELECT o.id, o.name, o.gstin, o.state_name, m.role
        FROM memberships m JOIN organizations o ON o.id = m.org_id
-       WHERE m.user_id = ? AND m.role = 'ACCOUNTANT' AND m.status = 'ACTIVE'
+       WHERE m.user_id = ? AND m.status = 'ACTIVE'
        ORDER BY o.name`,
     )
     .all(auth.user.id) as Array<{ id: string; name: string; gstin: string | null; state_name: string; role: string }>;
@@ -33,11 +33,16 @@ export async function GET(req: Request) {
     const unfiled = db
       .prepare(
         `SELECT COUNT(*) c FROM (
-           SELECT DISTINCT period FROM invoices WHERE org_id = ? AND status != 'CANCELLED'
-           UNION SELECT DISTINCT period FROM gst_filings WHERE org_id = ? AND status != 'FILED'
-         ) x WHERE x.period NOT IN (SELECT period FROM gst_filings WHERE org_id = ? AND status = 'FILED')`,
+           SELECT DISTINCT substr(issue_date,1,7) AS period FROM invoices
+             WHERE org_id = ? AND status != 'CANCELLED'
+             AND substr(issue_date,1,7) NOT IN (SELECT period FROM gst_filings WHERE org_id = ? AND status = 'FILED')
+           UNION
+           SELECT DISTINCT period FROM gst_filings
+             WHERE org_id = ? AND status != 'FILED'
+             AND period NOT IN (SELECT period FROM gst_filings WHERE org_id = ? AND status = 'FILED')
+         ) x`,
       )
-      .get(r.id, r.id, r.id) as { c: number };
+      .get(r.id, r.id, r.id, r.id) as { c: number };
     const latestFiling = db
       .prepare(
         `SELECT period, kind, status FROM gst_filings WHERE org_id = ?

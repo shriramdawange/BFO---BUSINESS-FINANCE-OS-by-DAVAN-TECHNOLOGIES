@@ -182,6 +182,8 @@ export function runSeed(): void {
   insM.run(newId('mem'), users[3].id, org2.id, 'ACCOUNTANT');
   insM.run(newId('mem'), users[3].id, org3.id, 'ACCOUNTANT');
   insM.run(newId('mem'), users[4].id, org2.id, 'OWNER');
+  insM.run(newId('mem'), users[0].id, org2.id, 'MANAGER');
+  insM.run(newId('mem'), users[0].id, org3.id, 'MANAGER');
 
   // ============ WAREHOUSES + OPENING CAPITAL ============
   function seedWarehouse(orgId: string, name: string, location: string, isDefault: number): string {
@@ -194,9 +196,9 @@ export function runSeed(): void {
   const wh1a = seedWarehouse(org1.id, 'Main Warehouse', 'Andheri East, Mumbai', 1);
   seedWarehouse(org1.id, 'Retail Counter', 'Andheri East store', 0);
 
-  function seedProducts(orgId: string, whId: string, list: Array<[string, string, string, number, number, number, number, number]>): Array<{ id: string; name: string; sku: string; purchase_price: number; sale_price: number; gst_rate: number }> {
+  function seedProducts(orgId: string, whId: string, list: Array<[string, string, string, number, number, number, number, number]>): Array<{ id: string; name: string; sku: string; hsn: string; purchase_price: number; sale_price: number; gst_rate: number }> {
     // sku, name, hsn, gst, sale, purchase, openingStock, reorder
-    const out: Array<{ id: string; name: string; sku: string; purchase_price: number; sale_price: number; gst_rate: number }> = [];
+    const out: Array<{ id: string; name: string; sku: string; hsn: string; purchase_price: number; sale_price: number; gst_rate: number }> = [];
     const insP = db.prepare(
       `INSERT INTO products (id, org_id, sku, name, hsn_code, unit, gst_rate, sale_price, purchase_price, opening_stock, reorder_level)
        VALUES (?, ?, ?, ?, ?, 'PCS', ?, ?, ?, ?, ?)`,
@@ -642,11 +644,9 @@ export function runSeed(): void {
         cust.state_code, cust.state_name, status, r.taxable, 0, r.tax, round2(total - (r.taxable + r.tax)),
         total, status === 'PAID' ? total : 0, creator);
       insIt.run(newId('ii'), id, p.id, p.name, p.hsn, qty, p.sale_price, p.gst_rate, r.taxable, r.tax, round2(r.taxable + r.tax));
-      if (status !== 'DRAFT') {
-        postInvoice({ id, org_id: orgId, issue_date: date, number, customer_id: cust.id, subtotal: r.taxable, tax_total: r.tax, total, created_by: creator },
-          [{ product_id: p.id, line_net: r.taxable, tax_amount: r.tax }]);
-        moveStock({ orgId, productId: p.id, warehouseId: null, delta: -qty, reason: 'SALE', refType: 'INVOICE', refId: id, createdBy: creator });
-      }
+      postInvoice({ id, org_id: orgId, issue_date: date, number, customer_id: cust.id, subtotal: r.taxable, tax_total: r.tax, total, created_by: creator },
+        [{ product_id: p.id, line_net: r.taxable, tax_amount: r.tax }]);
+      moveStock({ orgId, productId: p.id, warehouseId: null, delta: -qty, reason: 'SALE', refType: 'INVOICE', refId: id, createdBy: creator });
       if (status === 'PAID') {
         const pid = newId('pay');
         db.prepare(

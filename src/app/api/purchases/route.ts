@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   const source = ctx.url.searchParams.get('source');
   let sql = `SELECT p.*, (SELECT COUNT(*) FROM purchase_items WHERE purchase_id = p.id) AS item_count
              FROM purchases p WHERE p.org_id = ?`;
-  const args: unknown[] = [ctx.orgId];
+  const args: any[] = [ctx.orgId];
   if (q) {
     sql += ' AND (p.number LIKE ? OR p.supplier_name LIKE ?)';
     args.push(`%${q}%`, `%${q}%`);

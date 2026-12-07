@@ -20,7 +20,7 @@ export async function GET(req: Request) {
         (SELECT COALESCE(SUM(total),0) FROM invoices WHERE org_id = ? AND status != 'CANCELLED') AS lifetime_revenue,
         (SELECT COUNT(*) FROM invoices WHERE org_id = ? AND status = 'DRAFT') AS drafts`,
     )
-    .get(org, daysAgo(30), org, org, org, today, org, today, org, org, org) as Record<string, number>;
+    .get(org, daysAgo(30), org, org, org, today, org, today, org, org) as Record<string, number>;
 
   const cash = db
     .prepare(
@@ -42,10 +42,13 @@ export async function GET(req: Request) {
   const stock = db
     .prepare(
       `SELECT COALESCE(SUM(il.qty * p.purchase_price), 0) AS value,
-              (SELECT COUNT(*) FROM products p2
- LEFT JOIN inventory_levels il2 ON il2.product_id = p2.id
+              (SELECT COUNT(*) FROM (
+                 SELECT p2.id FROM products p2
+                 LEFT JOIN inventory_levels il2 ON il2.product_id = p2.id
                  WHERE p2.org_id = ? AND p2.reorder_level > 0
-                 GROUP BY p2.id HAVING COALESCE(SUM(il2.qty),0) <= p2.reorder_level) AS low_count
+                 GROUP BY p2.id
+                 HAVING COALESCE(SUM(il2.qty),0) <= p2.reorder_level
+               )) AS low_count
        FROM inventory_levels il JOIN products p ON p.id = il.product_id
        WHERE il.org_id = ?`,
     )
