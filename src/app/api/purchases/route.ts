@@ -84,12 +84,11 @@ export async function POST(req: Request) {
         .get(raw.product_id, ctx.orgId) as
         | { id: string; hsn_code: string | null; unit: string; gst_rate: number }
         | undefined;
-      if (p) {
-        productId = p.id;
-        hsn = hsn || p.hsn_code;
-        unit = p.unit;
-        if (raw.gst_rate === undefined || raw.gst_rate === null || raw.gst_rate === '') gstRate = p.gst_rate;
-      }
+      if (!p) return err('Selected product was not found in this business', 404);
+      productId = p.id;
+      hsn = hsn || p.hsn_code;
+      unit = p.unit;
+      if (raw.gst_rate === undefined || raw.gst_rate === null || raw.gst_rate === '') gstRate = p.gst_rate;
     }
     items.push({
       product_id: productId,
@@ -163,6 +162,24 @@ export async function POST(req: Request) {
           i,
         );
         if (it.product_id) {
+          // Maintain moving weighted-average unit cost for catalogue inventory.
+          // Quantity is read before this receipt is added to stock.
+          const product = db
+            .prepare('SELECT purchase_price FROM products WHERE id = ? AND org_id = ?')
+            .get(it.product_id, ctx.orgId) as { purchase_price: number } | undefined;
+          if (!product) throw new Error('Purchase product is missing or belongs to another organisation');
+          const stock = db
+            .prepare('SELECT COALESCE(SUM(qty), 0) AS qty FROM inventory_levels WHERE org_id = ? AND product_id = ?')
+            .get(ctx.orgId, it.product_id) as { qty: number };
+          const existingQty = Math.max(0, Number(stock.qty) || 0);
+          const existingCost = Math.max(0, Number(product.purchase_price) || 0);
+          const nextQty = existingQty + it.qty;
+          const weightedCost = nextQty > 0
+            ? round2(((existingQty * existingCost) + (it.qty * it.unit_price)) / nextQty)
+            : round2(it.unit_price);
+          db.prepare('UPDATE products SET purchase_price = ? WHERE id = ? AND org_id = ?')
+            .run(weightedCost, it.product_id, ctx.orgId);
+
           moveStock({
             orgId: ctx.orgId,
             productId: it.product_id,
@@ -171,6 +188,7 @@ export async function POST(req: Request) {
             reason: 'PURCHASE',
             refType: 'PURCHASE',
             refId: purchaseId,
+            note: `Moving-average cost updated to ${weightedCost.toFixed(2)}`,
             createdBy: ctx.auth.user.id,
           });
         }
