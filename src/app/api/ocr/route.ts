@@ -1,5 +1,12 @@
 import { guard, json, err } from '@/lib/api';
-import { parseInvoiceText, simulatedExtraction, SAMPLE_INVOICE_TEXT, type OcrResult } from '@/lib/ocr';
+import {
+  parseInvoiceText,
+  simulatedExtraction,
+  aiExtractInvoiceImage,
+  SAMPLE_INVOICE_TEXT,
+  type OcrResult,
+} from '@/lib/ocr';
+import { aiEnabled } from '@/lib/ai';
 
 export const runtime = 'nodejs';
 
@@ -8,7 +15,8 @@ export const runtime = 'nodejs';
  *  - JSON { text }           → parse pasted invoice text (real extractor)
  *  - JSON { sample: true }   → parse the bundled sample invoice
  *  - multipart file upload   → .txt/.csv/.json parsed for real;
- *                              images/PDFs return a flagged demo extraction
+ *                              images → AI vision (OpenRouter) when configured,
+ *                              else flagged demo extraction; PDFs → demo mode
  */
 export async function POST(req: Request) {
   const ctx = await guard(req, 'purchase:create');
@@ -41,10 +49,26 @@ export async function POST(req: Request) {
       if (!text.trim()) return err('File is empty', 422);
       return json(parseInvoiceText(text, name));
     }
-    if (lower.endsWith('.pdf') || /\.(png|jpe?g|webp|bmp|tiff?)$/.test(lower)) {
-      // Demo mode: real on-device OCR needs a vision model; we return a flagged
-      // extraction for the review-and-save workflow.
-      return json(simulatedExtraction(name));
+    if (/\.(png|jpe?g|webp|bmp|tiff?)$/.test(lower)) {
+      // Images → real vision OCR via OpenRouter when configured; otherwise
+      // flagged demo extraction so the review workflow still works.
+      const buf = Buffer.from(await file.arrayBuffer());
+      const mime = file.type || (lower.endsWith('.png') ? 'image/png' : 'image/jpeg');
+      const ai = await aiExtractInvoiceImage(name, mime, buf.toString('base64'));
+      if (ai) return json(ai);
+      const sim = simulatedExtraction(name);
+      sim.warnings.unshift(
+        aiEnabled()
+          ? 'AI vision extraction failed upstream — demo extraction shown instead.'
+          : 'AI vision OCR needs OPENROUTER_API_KEY in .env.local — demo extraction shown instead.',
+      );
+      return json(sim);
+    }
+    if (lower.endsWith('.pdf')) {
+      // PDFs stay demo-mode (vision models take images, not PDFs, here).
+      const sim = simulatedExtraction(name);
+      sim.warnings.unshift('PDF demo mode — export the invoice as an image for AI extraction.');
+      return json(sim);
     }
     return err('Unsupported file type — use .txt, .csv, .json, .pdf or an image', 422);
   }
