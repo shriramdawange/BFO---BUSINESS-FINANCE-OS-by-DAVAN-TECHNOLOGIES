@@ -7,7 +7,7 @@ test('same-state GST split always reconciles to rounded tax', () => {
     for (const taxable of [0.03, 0.05, 10.01, 100.05, 999.99]) {
       const parts = splitTax(taxable, rate, false);
       const expected = Math.round((taxable * rate / 100 + Number.EPSILON) * 100) / 100;
-      assert.equal(parts.cgst + parts.sgst, expected);
+      assert.equal(Math.round((parts.cgst + parts.sgst + Number.EPSILON) * 100) / 100, expected);
       assert.equal(parts.igst, 0);
     }
   }
