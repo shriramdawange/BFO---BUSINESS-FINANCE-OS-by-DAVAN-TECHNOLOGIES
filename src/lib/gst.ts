@@ -80,21 +80,34 @@ export function splitTax(
   gstRate: number,
   interState: boolean,
 ): { cgst: number; sgst: number; igst: number } {
-  const tax = (taxable * gstRate) / 100;
-  if (interState) return { cgst: 0, sgst: 0, igst: round(tax) };
-  return { cgst: round(tax / 2), sgst: round(tax / 2), igst: 0 };
+  const tax = round((taxable * gstRate) / 100);
+  if (interState) return { cgst: 0, sgst: 0, igst: tax };
+
+  // Calculate one side, then assign the paise remainder to the other.
+  // This guarantees CGST + SGST exactly equals the rounded line tax.
+  const cgst = round(tax / 2);
+  const sgst = round(tax - cgst);
+  return { cgst, sgst, igst: 0 };
 }
 
 export function computeLine(line: TaxLine, interState: boolean): TaxSplit {
-  const gross = line.qty * line.unit_price;
-  const discount = (gross * (line.discount_pct || 0)) / 100;
+  const qty = Number(line.qty);
+  const unitPrice = Number(line.unit_price);
+  const discountPct = Number(line.discount_pct ?? 0);
+  const gstRate = Number(line.gst_rate);
+  if (!Number.isFinite(qty) || qty <= 0) throw new Error('Quantity must be greater than zero');
+  if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new Error('Unit price must be a non-negative number');
+  if (!Number.isFinite(discountPct) || discountPct < 0 || discountPct > 100) {
+    throw new Error('Discount must be between 0 and 100 percent');
+  }
+  if (!GST_RATES.includes(gstRate)) throw new Error('Unsupported GST rate');
+
+  const gross = qty * unitPrice;
+  const discount = (gross * discountPct) / 100;
   const taxable = round(gross - discount);
-  const parts = splitTax(taxable, line.gst_rate, interState);
-  return {
-    taxable,
-    ...parts,
-    tax: round(taxable * (line.gst_rate / 100)),
-  };
+  const parts = splitTax(taxable, gstRate, interState);
+  const tax = round(parts.cgst + parts.sgst + parts.igst);
+  return { taxable, ...parts, tax };
 }
 
 function round(n: number): number {
