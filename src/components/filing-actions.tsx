@@ -11,7 +11,7 @@ export function FilingActions({ period, kind }: { period: string; kind: 'GSTR1' 
   const [busy, setBusy] = useState<'ready' | 'file' | null>(null);
 
   async function act(action: 'ready' | 'file') {
-    if (action === 'file' && !confirm(`Mark ${kind} for ${period} as FILED? This records the submission in the audit trail.`)) {
+    if (action === 'file' && !confirm(`Confirm that ${kind} for ${period} has already been submitted through the GST portal or authorised GSP. DAVAN only records your manual confirmation; it does not submit the return.`)) {
       return;
     }
     setBusy(action);
@@ -23,7 +23,7 @@ export function FilingActions({ period, kind }: { period: string; kind: 'GSTR1' 
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed');
-      toast('success', action === 'file' ? `${kind} filed for ${period}` : `${kind} marked ready`);
+      toast('success', action === 'file' ? `Manual filing confirmation recorded for ${kind} ${period}` : `${kind} marked ready`);
       router.refresh();
     } catch (e) {
       toast('error', (e as Error).message);
@@ -38,7 +38,7 @@ export function FilingActions({ period, kind }: { period: string; kind: 'GSTR1' 
         {busy === 'ready' ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />} Mark ready
       </button>
       <button className="btn-primary btn-sm" disabled={!!busy} onClick={() => act('file')}>
-        {busy === 'file' ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />} File return
+        {busy === 'file' ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />} Record manual filing
       </button>
     </span>
   );

@@ -3,12 +3,27 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * SQLite data layer using Node's built-in `node:sqlite` (DatabaseSync).
- * Zero native dependencies — the schema is PostgreSQL-portable SQL.
+ * SQLite data layer for local development and explicitly approved
+ * single-instance deployments. It is not a multi-instance database adapter.
  */
+const isProductionRuntime =
+  process.env.NODE_ENV === 'production' &&
+  process.env.NEXT_PHASE !== 'phase-production-build';
 
-const DB_FILE =
-  process.env.DATABASE_PATH || path.join(process.cwd(), 'data', 'bfo.sqlite');
+if (isProductionRuntime) {
+  if (!process.env.DATABASE_PATH?.trim()) {
+    throw new Error('DATABASE_PATH must point to a persistent mounted volume in production.');
+  }
+  if (process.env.BFO_ALLOW_SQLITE_PRODUCTION !== 'true') {
+    throw new Error(
+      'SQLite production mode is disabled by default. Set BFO_ALLOW_SQLITE_PRODUCTION=true only for a single-instance deployment with persistent storage.',
+    );
+  }
+}
+
+const DB_FILE = path.resolve(
+  process.env.DATABASE_PATH || path.join(process.cwd(), 'data', 'bfo.sqlite'),
+);
 
 type Db = DatabaseSync;
 
@@ -19,7 +34,8 @@ function init(): Db {
   const db = new DatabaseSync(DB_FILE);
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA foreign_keys = ON');
-  db.exec('PRAGMA synchronous = NORMAL');
+  db.exec('PRAGMA busy_timeout = 5000');
+  db.exec('PRAGMA synchronous = FULL');
   const schemaPath = path.join(process.cwd(), 'db', 'schema.sql');
   const schema = fs.readFileSync(schemaPath, 'utf8');
   db.exec(schema);

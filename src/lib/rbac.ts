@@ -59,8 +59,21 @@ const MATRIX: Record<Role, Set<Action>> = {
     'product:manage', 'inventory:manage', 'party:manage',
     'insights:view', 'reports:view',
   ]),
-  // Professionals get full book access on client orgs + console tools
-  ACCOUNTANT: new Set(OWNER_ALL),
+  // External professionals can review and work on assigned client books,
+  // but must not control the client's users, business settings or source documents.
+  ACCOUNTANT: new Set<Action>([
+    'invoice:view',
+    'purchase:view',
+    'accounting:view',
+    'journal:create',
+    'gst:view',
+    'gst:file',
+    'insights:view',
+    'console:access',
+    'task:manage',
+    'audit:view',
+    'reports:view',
+  ]),
 };
 
 export function can(role: string | null | undefined, action: Action): boolean {

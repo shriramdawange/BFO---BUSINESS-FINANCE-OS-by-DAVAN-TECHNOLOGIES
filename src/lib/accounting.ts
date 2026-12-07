@@ -118,12 +118,40 @@ interface PostInput {
 
 /** Post a balanced journal entry. Throws if debits != credits. */
 export function postJournal(input: PostInput): string {
-  const totalD = round2(input.lines.reduce((s, l) => s + (l.debit || 0), 0));
-  const totalC = round2(input.lines.reduce((s, l) => s + (l.credit || 0), 0));
-  if (Math.abs(totalD - totalC) > 0.01) {
-    throw new Error(`Journal not balanced: Dr ${totalD} vs Cr ${totalC}`);
+  if (!input.orgId || !input.date || !input.memo.trim()) {
+    throw new Error('Journal organisation, date and memo are required');
   }
   if (input.lines.length < 2) throw new Error('Journal needs at least two lines');
+
+  for (const line of input.lines) {
+    const debit = Number(line.debit ?? 0);
+    const credit = Number(line.credit ?? 0);
+    if (!Number.isFinite(debit) || !Number.isFinite(credit) || debit < 0 || credit < 0) {
+      throw new Error('Journal amounts must be finite, non-negative numbers');
+    }
+    if ((debit > 0 && credit > 0) || (debit === 0 && credit === 0)) {
+      throw new Error('Each journal line must contain either a debit or a credit, not both');
+    }
+    const account = db
+      .prepare('SELECT id FROM accounts WHERE id = ? AND org_id = ? AND is_active = 1')
+      .get(line.accountId, input.orgId);
+    if (!account) throw new Error('Journal account is missing, inactive or belongs to another organisation');
+  }
+
+  const totalD = round2(input.lines.reduce((s, l) => s + (l.debit || 0), 0));
+  const totalC = round2(input.lines.reduce((s, l) => s + (l.credit || 0), 0));
+  if (totalD <= 0 || totalC <= 0 || Math.abs(totalD - totalC) > 0.01) {
+    throw new Error(`Journal not balanced: Dr ${totalD} vs Cr ${totalC}`);
+  }
+
+  // Source-backed entries are idempotent: retries must not duplicate the ledger.
+  if (input.refType && input.refId) {
+    const existing = db
+      .prepare('SELECT id FROM journal_entries WHERE org_id = ? AND ref_type = ? AND ref_id = ? LIMIT 1')
+      .get(input.orgId, input.refType, input.refId) as { id: string } | undefined;
+    if (existing) return existing.id;
+  }
+
   const entryId = newId('je');
   db.prepare(
     `INSERT INTO journal_entries (id, org_id, entry_date, memo, ref_type, ref_id, posted_by)
@@ -176,11 +204,12 @@ export function reverseJournal(orgId: string, refType: string, refId: string, da
 
 export interface InvoicePostingItem {
   product_id: string | null;
+  qty: number;
   line_net: number;
   tax_amount: number;
 }
 
-/** Recognise revenue + output GST + receivable (and COGS for stocked items). */
+/** Recognise revenue, output GST, receivables and weighted-average COGS. */
 export function postInvoice(inv: {
   id: string;
   org_id: string;
@@ -196,25 +225,42 @@ export function postInvoice(inv: {
   const ar = accountByCode(inv.org_id, '1100');
   const sales = accountByCode(inv.org_id, '4000');
   const gst = accountByCode(inv.org_id, '2100');
-  // Sales credit absorbs any round-off so Dr(AR total) == Cr(sales + tax) exactly.
+  const cogsAccount = accountByCode(inv.org_id, '5000');
+  const inventoryAccount = accountByCode(inv.org_id, '1200');
+
+  // Sales credit absorbs invoice-level round-off so the receivable journal balances.
   const salesCredit = round2(inv.total - inv.tax_total);
   const lines: JLine[] = [
     { accountId: ar.id, debit: inv.total, partyType: 'CUSTOMER', partyId: inv.customer_id },
     { accountId: sales.id, credit: salesCredit },
   ];
-  if (inv.tax_total > 0) {
-    lines.push({ accountId: gst.id, credit: inv.tax_total });
+  if (inv.tax_total > 0) lines.push({ accountId: gst.id, credit: inv.tax_total });
+
+  // Product purchase_price is maintained as a moving weighted-average cost.
+  // Non-catalogue service/fee lines do not create inventory or COGS.
+  let totalCogs = 0;
+  for (const item of items) {
+    if (!item.product_id) continue;
+    const qty = Number(item.qty);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      throw new Error('Inventory invoice lines must have a positive quantity');
+    }
+    const product = db
+      .prepare('SELECT purchase_price FROM products WHERE id = ? AND org_id = ?')
+      .get(item.product_id, inv.org_id) as { purchase_price: number } | undefined;
+    if (!product) throw new Error('Invoice product is missing or belongs to another organisation');
+    const unitCost = Number(product.purchase_price);
+    if (!Number.isFinite(unitCost) || unitCost < 0) {
+      throw new Error(`Invalid moving-average cost for product ${item.product_id}`);
+    }
+    totalCogs = round2(totalCogs + round2(unitCost * qty));
   }
-  // COGS for products with a known cost
-  let cogs = 0;
-  for (const it of items) {
-    if (!it.product_id) continue;
-    const p = db.prepare('SELECT purchase_price FROM products WHERE id = ?').get(it.product_id) as
-      | { purchase_price: number }
-      | undefined;
-    if (p) cogs += it.line_net * 0; // placeholder: cost is estimated below
+
+  if (totalCogs > 0) {
+    lines.push({ accountId: cogsAccount.id, debit: totalCogs });
+    lines.push({ accountId: inventoryAccount.id, credit: totalCogs });
   }
-  void cogs;
+
   return postJournal({
     orgId: inv.org_id,
     date: inv.issue_date,
@@ -291,14 +337,51 @@ export function postPurchase(p: {
   created_by?: string | null;
 }, items: Array<{ product_id: string | null; line_net: number; tax_amount: number }>): string {
   ensureAccounts(p.org_id);
-  const inv1200 = accountByCode(p.org_id, '1200');
+  const inventory = accountByCode(p.org_id, '1200');
   const itc = accountByCode(p.org_id, '1300');
+  const expense = accountByCode(p.org_id, '5900');
   const ap = accountByCode(p.org_id, '2000');
-  // Inventory debit absorbs round-off so Dr(inv + ITC) == Cr(AP total).
-  const inventoryDebit = round2(p.total - p.tax_total);
-  const lines: JLine[] = [
-    { accountId: inv1200.id, debit: inventoryDebit },
-  ];
+
+  // Catalogue-linked goods are inventory. Unlinked lines are treated as
+  // miscellaneous operating expense until the user classifies them otherwise.
+  const lines: JLine[] = [];
+  let allocatedBase = 0;
+  let largestBaseLineIndex = -1;
+  for (const item of items) {
+    const amount = round2(Number(item.line_net));
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw new Error('Purchase line amounts must be finite and non-negative');
+    }
+    if (amount === 0) continue;
+
+    const target = item.product_id ? inventory : expense;
+    if (item.product_id) {
+      const product = db
+        .prepare('SELECT id FROM products WHERE id = ? AND org_id = ?')
+        .get(item.product_id, p.org_id);
+      if (!product) throw new Error('Purchase product is missing or belongs to another organisation');
+    }
+    lines.push({ accountId: target.id, debit: amount });
+    if (largestBaseLineIndex < 0 || amount > Number(lines[largestBaseLineIndex].debit || 0)) {
+      largestBaseLineIndex = lines.length - 1;
+    }
+    allocatedBase = round2(allocatedBase + amount);
+  }
+
+  // Keep invoice-level rounding on the largest base line so a paise adjustment
+  // cannot create a negative debit on a small mixed inventory/expense line.
+  const baseTotal = round2(p.total - p.tax_total);
+  const rounding = round2(baseTotal - allocatedBase);
+  if (Math.abs(rounding) >= 0.01) {
+    if (largestBaseLineIndex < 0) {
+      lines.push({ accountId: expense.id, debit: baseTotal });
+    } else {
+      const currentDebit = Number(lines[largestBaseLineIndex].debit || 0);
+      const adjustedDebit = round2(currentDebit + rounding);
+      if (adjustedDebit < 0) throw new Error('Purchase rounding adjustment would make a base line negative');
+      lines[largestBaseLineIndex].debit = adjustedDebit;
+    }
+  }
   if (p.tax_total > 0) lines.push({ accountId: itc.id, debit: p.tax_total });
   lines.push({
     accountId: ap.id,
@@ -306,7 +389,7 @@ export function postPurchase(p: {
     partyType: 'SUPPLIER',
     partyId: p.supplier_id,
   });
-  void items;
+
   return postJournal({
     orgId: p.org_id,
     date: p.invoice_date,

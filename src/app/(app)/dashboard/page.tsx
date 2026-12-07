@@ -172,7 +172,7 @@ export default async function DashboardPage({
         <StatCard
           label="GST this month"
           value={compactMoney(gstNet)}
-          sub={`Out ${compactMoney(gst.output)} · ITC ${compactMoney(gst.input)}`}
+          sub={`Out ${compactMoney(gst.output)} · purchase tax ${compactMoney(gst.input)}`}
           tone={gstNet > 0 ? 'amber' : 'green'}
           icon={<Landmark size={17} />}
         />

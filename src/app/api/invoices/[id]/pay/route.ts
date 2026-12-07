@@ -61,7 +61,9 @@ export async function POST(req: Request, { params }: Params) {
         created_by: ctx.auth.user.id,
       });
       const newPaid = round2(inv.amount_paid + amount);
-      db.prepare("UPDATE invoices SET amount_paid = ?, updated_at = datetime('now') WHERE id = ?").run(newPaid, id);
+      const nextStatus = newPaid >= inv.total - 0.01 ? 'PAID' : 'PARTIAL';
+      db.prepare("UPDATE invoices SET amount_paid = ?, status = ?, updated_at = datetime('now') WHERE id = ? AND org_id = ?")
+        .run(newPaid, nextStatus, id, ctx.orgId);
     });
   } catch (e) {
     return err(`Could not record payment: ${(e as Error).message}`, 500);
