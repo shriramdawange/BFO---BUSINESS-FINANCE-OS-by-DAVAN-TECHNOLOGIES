@@ -1,0 +1,200 @@
+import { db, tx } from '@/lib/db';
+import { guard, json, err, readJson } from '@/lib/api';
+import { newId } from '@/lib/crypto';
+import { nextDocNumber, postPurchase, moveStock } from '@/lib/accounting';
+import { computeLine } from '@/lib/gst';
+import { round2, todayISO, addDays } from '@/lib/format';
+import { writeAudit } from '@/lib/audit';
+
+export async function GET(req: Request) {
+  const ctx = await guard(req, 'purchase:view');
+  if (ctx instanceof Response) return ctx;
+  const q = ctx.url.searchParams.get('q') || '';
+  const source = ctx.url.searchParams.get('source');
+  let sql = `SELECT p.*, (SELECT COUNT(*) FROM purchase_items WHERE purchase_id = p.id) AS item_count
+             FROM purchases p WHERE p.org_id = ?`;
+  const args: unknown[] = [ctx.orgId];
+  if (q) {
+    sql += ' AND (p.number LIKE ? OR p.supplier_name LIKE ?)';
+    args.push(`%${q}%`, `%${q}%`);
+  }
+  if (source) {
+    sql += ' AND p.source = ?';
+    args.push(source);
+  }
+  sql += ' ORDER BY p.invoice_date DESC, p.rowid DESC LIMIT 300';
+  return json({ purchases: db.prepare(sql).all(...args) });
+}
+
+export async function POST(req: Request) {
+  const ctx = await guard(req, 'purchase:create');
+  if (ctx instanceof Response) return ctx;
+  const b = await readJson(req);
+  const itemsIn: any[] = Array.isArray(b.items) ? b.items : [];
+  if (!itemsIn.length) return err('Add at least one line item', 422);
+
+  const org = db
+    .prepare('SELECT state_code FROM organizations WHERE id = ?')
+    .get(ctx.orgId) as { state_code: string };
+
+  let supplierName = String(b.supplier_name || '').trim();
+  let supplierGstin: string | null = b.supplier_gstin ?? null;
+  let supplierId: string | null = null;
+  let supplierState = org.state_code;
+
+  if (b.supplier_id) {
+    const s = db
+      .prepare('SELECT id, name, gstin, state_code FROM suppliers WHERE id = ? AND org_id = ?')
+      .get(b.supplier_id, ctx.orgId) as
+      | { id: string; name: string; gstin: string | null; state_code: string }
+      | undefined;
+    if (!s) return err('Supplier not found', 404);
+    supplierId = s.id;
+    supplierName = s.name;
+    supplierGstin = s.gstin;
+    supplierState = s.state_code;
+  }
+  if (!supplierName) return err('Select a supplier or enter a supplier name', 422);
+
+  const interState = supplierState !== org.state_code;
+  const invoiceDate = String(b.invoice_date || todayISO());
+
+  const items: Array<{
+    product_id: string | null;
+    description: string;
+    hsn: string | null;
+    unit: string;
+    qty: number;
+    unit_price: number;
+    gst_rate: number;
+  }> = [];
+  for (const raw of itemsIn) {
+    const qty = Number(raw.qty);
+    const price = Number(raw.unit_price);
+    if (!raw.description) return err('Every line needs a description', 422);
+    if (!Number.isFinite(qty) || qty <= 0) return err(`Invalid quantity for "${raw.description}"`, 422);
+    if (!Number.isFinite(price) || price < 0) return err(`Invalid price for "${raw.description}"`, 422);
+    let productId: string | null = null;
+    let hsn = raw.hsn_code ?? null;
+    let unit = raw.unit || 'PCS';
+    let gstRate = Number(raw.gst_rate) || 0;
+    if (raw.product_id) {
+      const p = db
+        .prepare('SELECT id, hsn_code, unit, gst_rate FROM products WHERE id = ? AND org_id = ?')
+        .get(raw.product_id, ctx.orgId) as
+        | { id: string; hsn_code: string | null; unit: string; gst_rate: number }
+        | undefined;
+      if (p) {
+        productId = p.id;
+        hsn = hsn || p.hsn_code;
+        unit = p.unit;
+        if (raw.gst_rate === undefined || raw.gst_rate === null || raw.gst_rate === '') gstRate = p.gst_rate;
+      }
+    }
+    items.push({
+      product_id: productId,
+      description: String(raw.description).slice(0, 300),
+      hsn,
+      unit,
+      qty,
+      unit_price: price,
+      gst_rate: gstRate,
+    });
+  }
+
+  const totals = items.reduce(
+    (acc, it) => {
+      const r = computeLine(it, interState);
+      return { subtotal: round2(acc.subtotal + r.taxable), tax_total: round2(acc.tax_total + r.tax) };
+    },
+    { subtotal: 0, tax_total: 0 },
+  );
+  const gross = round2(totals.subtotal + totals.tax_total);
+  const total = Math.round(gross);
+  const roundOff = round2(total - gross);
+
+  const purchaseId = newId('pur');
+  const number = String(b.number || '').trim() || nextDocNumber(ctx.orgId, 'PURCHASE');
+
+  try {
+    tx(() => {
+      db.prepare(
+        `INSERT INTO purchases (id, org_id, number, supplier_id, supplier_name, supplier_gstin, invoice_date, due_date,
+          status, source, ocr_confidence, subtotal, tax_total, round_off, total, amount_paid, notes, raw_text, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'RECEIVED', ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+      ).run(
+        purchaseId,
+        ctx.orgId,
+        number,
+        supplierId,
+        supplierName,
+        supplierGstin,
+        invoiceDate,
+        String(b.due_date || addDays(invoiceDate, 30)),
+        b.source === 'OCR' ? 'OCR' : 'MANUAL',
+        b.ocr_confidence != null ? Number(b.ocr_confidence) : null,
+        totals.subtotal,
+        totals.tax_total,
+        roundOff,
+        total,
+        b.notes || null,
+        b.raw_text || null,
+        ctx.auth.user.id,
+      );
+      items.forEach((it, i) => {
+        const r = computeLine(it, interState);
+        db.prepare(
+          `INSERT INTO purchase_items (id, purchase_id, product_id, description, hsn_code, unit, qty, unit_price,
+            gst_rate, line_net, tax_amount, line_total, sort)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(
+          newId('pi'),
+          purchaseId,
+          it.product_id,
+          it.description,
+          it.hsn,
+          it.unit,
+          it.qty,
+          it.unit_price,
+          it.gst_rate,
+          r.taxable,
+          r.tax,
+          round2(r.taxable + r.tax),
+          i,
+        );
+        if (it.product_id) {
+          moveStock({
+            orgId: ctx.orgId,
+            productId: it.product_id,
+            warehouseId: null,
+            delta: it.qty,
+            reason: 'PURCHASE',
+            refType: 'PURCHASE',
+            refId: purchaseId,
+            createdBy: ctx.auth.user.id,
+          });
+        }
+      });
+      postPurchase(
+        {
+          id: purchaseId,
+          org_id: ctx.orgId,
+          invoice_date: invoiceDate,
+          number,
+          supplier_id: supplierId,
+          supplier_name: supplierName,
+          subtotal: totals.subtotal,
+          tax_total: totals.tax_total,
+          total,
+          created_by: ctx.auth.user.id,
+        },
+        items.map((it) => ({ product_id: it.product_id, line_net: it.qty * it.unit_price, tax_amount: 0 })),
+      );
+    });
+  } catch (e) {
+    return err(`Could not create purchase: ${(e as Error).message}`, 500);
+  }
+
+  writeAudit({ orgId: ctx.orgId, userId: ctx.auth.user.id, userName: ctx.auth.user.name, action: 'PURCHASE_CREATED', entity: 'purchase', entityId: purchaseId, details: { number, total, source: b.source } });
+  return json({ id: purchaseId, number }, 201);
+}
