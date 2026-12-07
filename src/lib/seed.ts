@@ -372,7 +372,7 @@ export function runSeed(): void {
     if (status !== 'DRAFT') {
       postInvoice(
         { id, org_id: orgId, issue_date: date, number, customer_id: cust.id, subtotal: totals.subtotal, tax_total: totals.tax_total, total: totals.total, created_by: creator },
-        items.map((it) => ({ product_id: it.product_id, line_net: it.qty * it.unit_price, tax_amount: 0 })),
+        items.map((it) => ({ product_id: it.product_id, qty: it.qty, line_net: round2(it.qty * it.unit_price * (1 - (it.discount_pct || 0) / 100)), tax_amount: 0 })),
       );
     }
     return { id, number, total: totals.total, customer: cust, date, interState };
@@ -645,7 +645,7 @@ export function runSeed(): void {
         total, status === 'PAID' ? total : 0, creator);
       insIt.run(newId('ii'), id, p.id, p.name, p.hsn, qty, p.sale_price, p.gst_rate, r.taxable, r.tax, round2(r.taxable + r.tax));
       postInvoice({ id, org_id: orgId, issue_date: date, number, customer_id: cust.id, subtotal: r.taxable, tax_total: r.tax, total, created_by: creator },
-        [{ product_id: p.id, line_net: r.taxable, tax_amount: r.tax }]);
+        [{ product_id: p.id, qty, line_net: r.taxable, tax_amount: r.tax }]);
       moveStock({ orgId, productId: p.id, warehouseId: null, delta: -qty, reason: 'SALE', refType: 'INVOICE', refId: id, createdBy: creator });
       if (status === 'PAID') {
         const pid = newId('pay');
