@@ -41,7 +41,7 @@ function monthsAgo(n: number, day = 10): string {
 }
 
 const TABLES = [
-  'sessions', 'audit_logs', 'tasks', 'gst_filings', 'gstr2b_records',
+  'sessions', 'audit_logs', 'tasks', 'notifications', 'expenses', 'ocr_usage', 'gst_filings', 'gstr2b_records',
   'journal_lines', 'journal_entries', 'accounts', 'purchase_items', 'purchases',
   'payments', 'invoice_items', 'invoices', 'stock_moves', 'inventory_levels',
   'warehouses', 'products', 'suppliers', 'customers', 'counters',
@@ -200,12 +200,16 @@ export function runSeed(): void {
     // sku, name, hsn, gst, sale, purchase, openingStock, reorder
     const out: Array<{ id: string; name: string; sku: string; hsn: string; purchase_price: number; sale_price: number; gst_rate: number }> = [];
     const insP = db.prepare(
-      `INSERT INTO products (id, org_id, sku, name, hsn_code, unit, gst_rate, sale_price, purchase_price, opening_stock, reorder_level)
-       VALUES (?, ?, ?, ?, ?, 'PCS', ?, ?, ?, ?, ?)`,
+      `INSERT INTO products (id, org_id, sku, name, hsn_code, unit, gst_rate, sale_price, purchase_price, opening_stock, reorder_level, barcode)
+       VALUES (?, ?, ?, ?, ?, 'PCS', ?, ?, ?, ?, ?, ?)`,
     );
+    let bn = 0;
     for (const [sku, name, hsn, gst, sale, purchase, stock, reorder] of list) {
       const id = newId('prd');
-      insP.run(id, orgId, sku, name, hsn, gst, sale, purchase, stock, reorder);
+      bn += 1;
+      // Deterministic EAN-13-style barcode so POS scanning works out of the box
+      const barcode = `890${String(1000000000 + bn * 7919).padStart(10, '0')}`;
+      insP.run(id, orgId, sku, name, hsn, gst, sale, purchase, stock, reorder, barcode);
       if (stock > 0) {
         moveStock({ orgId, productId: id, warehouseId: whId, delta: stock, reason: 'OPENING', note: 'Opening balance', createdBy: users[0].id });
       }

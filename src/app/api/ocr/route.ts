@@ -7,6 +7,7 @@ import {
   type OcrResult,
 } from '@/lib/ocr';
 import { aiEnabled } from '@/lib/ai';
+import { checkOcrQuota, bumpOcrUsage } from '@/lib/plans';
 
 export const runtime = 'nodejs';
 
@@ -22,7 +23,13 @@ export async function POST(req: Request) {
   const ctx = await guard(req, 'purchase:create');
   if (ctx instanceof Response) return ctx;
 
+  // Plan quota: every real extraction counts (sample previews are free).
   const contentType = req.headers.get('content-type') || '';
+  const isSample = contentType.includes('application/json') && (await req.clone().json().catch(() => ({})))?.sample;
+  if (!isSample) {
+    const quotaErr = checkOcrQuota(ctx.orgId);
+    if (quotaErr) return err(quotaErr, 402, { code: 'PLAN_QUOTA' });
+  }
 
   if (contentType.includes('application/json')) {
     const body = (await req.json().catch(() => ({}))) as Record<string, any>;
@@ -30,7 +37,9 @@ export async function POST(req: Request) {
     const text = String(body.text || '').trim();
     if (!text) return err('No text provided', 422);
     if (text.length > 200_000) return err('Text too large', 422);
-    return json(parseInvoiceText(text, null));
+    const parsed = parseInvoiceText(text, null);
+    bumpOcrUsage(ctx.orgId);
+    return json(parsed);
   }
 
   if (contentType.includes('multipart/form-data')) {
@@ -38,7 +47,9 @@ export async function POST(req: Request) {
     const file = form.get('file');
     const pasted = form.get('text');
     if (typeof pasted === 'string' && pasted.trim()) {
-      return json(parseInvoiceText(pasted, null));
+      const parsed = parseInvoiceText(pasted, null);
+      bumpOcrUsage(ctx.orgId);
+      return json(parsed);
     }
     if (!(file instanceof File)) return err('No file or text provided', 422);
     if (file.size > 5_000_000) return err('File too large (max 5MB)', 422);
@@ -47,7 +58,9 @@ export async function POST(req: Request) {
     if (lower.endsWith('.txt') || lower.endsWith('.csv') || lower.endsWith('.md') || lower.endsWith('.json')) {
       const text = await file.text();
       if (!text.trim()) return err('File is empty', 422);
-      return json(parseInvoiceText(text, name));
+      const parsed = parseInvoiceText(text, name);
+      bumpOcrUsage(ctx.orgId);
+      return json(parsed);
     }
     if (/\.(png|jpe?g|webp|bmp|tiff?)$/.test(lower)) {
       // Images → real vision OCR via OpenRouter when configured; otherwise
@@ -55,6 +68,7 @@ export async function POST(req: Request) {
       const buf = Buffer.from(await file.arrayBuffer());
       const mime = file.type || (lower.endsWith('.png') ? 'image/png' : 'image/jpeg');
       const ai = await aiExtractInvoiceImage(name, mime, buf.toString('base64'));
+      bumpOcrUsage(ctx.orgId);
       if (ai) return json(ai);
       const sim = simulatedExtraction(name);
       sim.warnings.unshift(
@@ -68,6 +82,7 @@ export async function POST(req: Request) {
       // PDFs stay demo-mode (vision models take images, not PDFs, here).
       const sim = simulatedExtraction(name);
       sim.warnings.unshift('PDF demo mode — export the invoice as an image for AI extraction.');
+      bumpOcrUsage(ctx.orgId);
       return json(sim);
     }
     return err('Unsupported file type — use .txt, .csv, .json, .pdf or an image', 422);

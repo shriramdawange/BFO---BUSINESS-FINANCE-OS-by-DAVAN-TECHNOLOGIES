@@ -347,6 +347,48 @@ CREATE TABLE IF NOT EXISTS tasks (
 );
 CREATE INDEX IF NOT EXISTS idx_tasks_org ON tasks(org_id, status);
 
+-- ============ Expenses (business spend → double-entry) ============
+CREATE TABLE IF NOT EXISTS expenses (
+  id               TEXT PRIMARY KEY,
+  org_id           TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  spent_date       TEXT NOT NULL,
+  category_code    TEXT NOT NULL,          -- chart-of-accounts code 5100..5900
+  category_name    TEXT NOT NULL,
+  amount           REAL NOT NULL,
+  mode             TEXT NOT NULL DEFAULT 'CASH',  -- CASH | BANK | UPI
+  payee            TEXT,
+  note             TEXT,
+  journal_entry_id TEXT,
+  status           TEXT NOT NULL DEFAULT 'POSTED', -- POSTED | REVERSED
+  created_by       TEXT,
+  created_at       TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_expenses_org ON expenses(org_id, spent_date DESC);
+
+-- ============ In-app notifications ============
+CREATE TABLE IF NOT EXISTS notifications (
+  id          TEXT PRIMARY KEY,
+  org_id      TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id     TEXT,                    -- NULL = every member of the org
+  type        TEXT NOT NULL,           -- PAYMENT_RECEIVED | LOW_STOCK | OVERDUE | GST_DUE | SYSTEM
+  title       TEXT NOT NULL,
+  body        TEXT NOT NULL,
+  link        TEXT,
+  dedupe_key  TEXT,                    -- e.g. overdue:2026-12-07 — one per org per key
+  read_at     TEXT,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_org ON notifications(org_id, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_dedupe ON notifications(org_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
+
+-- ============ Usage counters for plan entitlements ============
+CREATE TABLE IF NOT EXISTS ocr_usage (
+  org_id TEXT NOT NULL,
+  period TEXT NOT NULL,                -- YYYY-MM
+  count  INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (org_id, period)
+);
+
 CREATE TABLE IF NOT EXISTS counters (
   org_id TEXT NOT NULL,
   kind   TEXT NOT NULL, -- INVOICE | PURCHASE | JOURNAL

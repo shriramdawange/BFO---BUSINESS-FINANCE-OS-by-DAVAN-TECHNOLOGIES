@@ -1,4 +1,5 @@
 import { db } from '@/lib/db';
+import { checkStaffSeat } from '@/lib/plans';
 import { guard, json, err, readJson } from '@/lib/api';
 import { newId, hashPassword } from '@/lib/crypto';
 import { ROLE_LABELS } from '@/lib/rbac';
@@ -50,6 +51,9 @@ export async function POST(req: Request) {
     .prepare('SELECT id FROM memberships WHERE user_id = ? AND org_id = ?')
     .get(user.id, ctx.orgId);
   if (dup) return err('This person is already a member', 409);
+
+  const seatErr = checkStaffSeat(ctx.orgId);
+  if (seatErr) return err(seatErr, 402, { code: 'PLAN_LIMIT' });
 
   const membershipId = newId('mem');
   db.prepare('INSERT INTO memberships (id, user_id, org_id, role) VALUES (?, ?, ?, ?)').run(

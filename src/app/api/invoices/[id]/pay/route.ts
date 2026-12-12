@@ -4,6 +4,7 @@ import { newId } from '@/lib/crypto';
 import { postPayment } from '@/lib/accounting';
 import { round2, todayISO } from '@/lib/format';
 import { writeAudit } from '@/lib/audit';
+import { notify } from '@/lib/notifications';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -68,5 +69,12 @@ export async function POST(req: Request, { params }: Params) {
   }
 
   writeAudit({ orgId: ctx.orgId, userId: ctx.auth.user.id, userName: ctx.auth.user.name, action: 'PAYMENT_RECEIVED', entity: 'payment', entityId: paymentId, details: { invoice: inv.number, amount } });
+  notify({
+    orgId: ctx.orgId,
+    type: 'PAYMENT_RECEIVED',
+    title: `Payment of ₹${round2(amount)} received`,
+    body: `${inv.customer_name} · ${inv.number} · ${mode}`,
+    link: `/invoices/${id}`,
+  });
   return json({ ok: true, paymentId }, 201);
 }

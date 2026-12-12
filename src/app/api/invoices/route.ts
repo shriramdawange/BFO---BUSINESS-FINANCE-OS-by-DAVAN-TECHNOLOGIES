@@ -1,10 +1,11 @@
 import { db, tx } from '@/lib/db';
 import { guard, json, err, readJson } from '@/lib/api';
 import { newId } from '@/lib/crypto';
-import { nextDocNumber, postInvoice, moveStock } from '@/lib/accounting';
+import { nextDocNumber, postInvoice, postPayment, moveStock } from '@/lib/accounting';
 import { computeLine, effectiveStatus } from '@/lib/gst';
 import { round2, todayISO, addDays } from '@/lib/format';
 import { writeAudit } from '@/lib/audit';
+import { notifyLowStockIfAny } from '@/lib/notifications';
 
 export async function GET(req: Request) {
   const ctx = await guard(req, 'invoice:view');
@@ -144,8 +145,8 @@ export async function POST(req: Request) {
       db.prepare(
         `INSERT INTO invoices (id, org_id, number, customer_id, customer_name, customer_gstin, issue_date, due_date,
           pos_state_code, pos_state_name, reverse_charge, status, subtotal, discount_total, tax_total, round_off,
-          total, amount_paid, notes, terms, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+          total, amount_paid, notes, terms, created_by, payment_mode)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
       ).run(
         invoiceId,
         ctx.orgId,
@@ -167,6 +168,7 @@ export async function POST(req: Request) {
         b.notes || null,
         b.terms || null,
         ctx.auth.user.id,
+        b.payment_mode ? String(b.payment_mode).toUpperCase().slice(0, 16) : null,
       );
       items.forEach((it, i) => {
         const r = computeLine(it, interState);
@@ -219,6 +221,32 @@ export async function POST(req: Request) {
             createdBy: ctx.auth.user.id,
           });
         }
+        // POS checkout: record the tender in the same commit (server-confirmed).
+        if (b.pay_now && b.payment_mode && String(b.payment_mode).toUpperCase() !== 'CREDIT') {
+          const payMode = String(b.payment_mode).toUpperCase();
+          const paymentId = newId('pay');
+          db.prepare(
+            `INSERT INTO payments (id, org_id, direction, party_type, party_id, party_name, invoice_id, amount, mode, ref_no, paid_date, notes, created_by)
+             VALUES (?, ?, 'IN', 'CUSTOMER', ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+          ).run(
+            paymentId, ctx.orgId, customerId, customerName, invoiceId, total,
+            payMode, issueDate, b.notes || null, ctx.auth.user.id,
+          );
+          postPayment({
+            id: paymentId,
+            org_id: ctx.orgId,
+            direction: 'IN',
+            party_type: 'CUSTOMER',
+            party_id: customerId,
+            party_name: customerName,
+            invoice_id: invoiceId,
+            amount: total,
+            mode: payMode,
+            paid_date: issueDate,
+            created_by: ctx.auth.user.id,
+          });
+          db.prepare('UPDATE invoices SET amount_paid = ? WHERE id = ?').run(total, invoiceId);
+        }
       }
     });
   } catch (e) {
@@ -226,5 +254,8 @@ export async function POST(req: Request) {
   }
 
   writeAudit({ orgId: ctx.orgId, userId: ctx.auth.user.id, userName: ctx.auth.user.name, action: 'INVOICE_CREATED', entity: 'invoice', entityId: invoiceId, details: { number, total } });
+  if (status === 'SENT') {
+    notifyLowStockIfAny(ctx.orgId, items.map((it) => it.product_id), `After sale ${number}`);
+  }
   return json({ id: invoiceId, number }, 201);
 }

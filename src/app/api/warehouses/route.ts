@@ -1,4 +1,5 @@
 import { db } from '@/lib/db';
+import { checkWarehouseLimit } from '@/lib/plans';
 import { guard, json, err, readJson } from '@/lib/api';
 import { newId } from '@/lib/crypto';
 
@@ -13,6 +14,8 @@ export async function POST(req: Request) {
   if (ctx instanceof Response) return ctx;
   const b = await readJson(req);
   if (!b.name) return err('Warehouse name is required', 422);
+  const limitErr = checkWarehouseLimit(ctx.orgId);
+  if (limitErr) return err(limitErr, 402, { code: 'PLAN_LIMIT' });
   const id = newId('wh');
   db.prepare('INSERT INTO warehouses (id, org_id, name, location, is_default) VALUES (?, ?, ?, ?, 0)').run(
     id,

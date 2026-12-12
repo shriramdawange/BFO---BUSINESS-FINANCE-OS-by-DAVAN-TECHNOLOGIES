@@ -51,7 +51,7 @@ export async function PATCH(req: Request, { params }: Params) {
     `UPDATE products SET sku = COALESCE(?, sku), name = COALESCE(?, name), description = COALESCE(?, description),
       hsn_code = COALESCE(?, hsn_code), unit = COALESCE(?, unit), gst_rate = COALESCE(?, gst_rate),
       sale_price = COALESCE(?, sale_price), purchase_price = COALESCE(?, purchase_price),
-      reorder_level = COALESCE(?, reorder_level), status = COALESCE(?, status), image_url = COALESCE(?, image_url)
+      reorder_level = COALESCE(?, reorder_level), status = COALESCE(?, status), image_url = COALESCE(?, image_url), barcode = COALESCE(?, barcode)
      WHERE id = ? AND org_id = ?`,
   ).run(
     b.sku ? String(b.sku).toUpperCase() : null,
@@ -65,6 +65,7 @@ export async function PATCH(req: Request, { params }: Params) {
     b.reorder_level != null ? Number(b.reorder_level) : null,
     b.status ?? null,
     imageUrl ?? null,
+    b.barcode !== undefined ? (b.barcode ? String(b.barcode).trim().toUpperCase().slice(0, 32) : null) : null,
     id,
     ctx.orgId,
   );

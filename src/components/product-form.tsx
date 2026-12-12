@@ -15,6 +15,7 @@ export default function ProductForm({
   product?: {
     id: string;
     sku: string;
+    barcode?: string | null;
     name: string;
     description: string | null;
     hsn_code: string | null;
@@ -32,6 +33,7 @@ export default function ProductForm({
   const editing = !!product;
   const [f, setF] = useState({
     sku: product?.sku || '',
+    barcode: product?.barcode || '',
     name: product?.name || '',
     description: product?.description || '',
     hsn_code: product?.hsn_code || '',
@@ -67,6 +69,7 @@ export default function ProductForm({
     try {
       const payload: Record<string, unknown> = {
         sku: f.sku.trim().toUpperCase(),
+        barcode: f.barcode.trim() ? f.barcode.trim().toUpperCase() : null,
         name: f.name.trim(),
         description: f.description || null,
         hsn_code: f.hsn_code || null,
@@ -114,6 +117,9 @@ export default function ProductForm({
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="SKU *">
             <input className="input font-mono uppercase" value={f.sku} onChange={set('sku')} placeholder="ARD-100" />
+          </Field>
+          <Field label="Barcode / EAN (POS scan)">
+            <input className="input font-mono" value={f.barcode} onChange={set('barcode')} placeholder="8901234567890" />
           </Field>
           <Field label="Product name *">
             <input className="input" value={f.name} onChange={set('name')} placeholder="Arduino Uno R4 WiFi" />
