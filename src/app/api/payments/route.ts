@@ -100,8 +100,12 @@ export async function POST(req: Request) {
         created_by: ctx.auth.user.id,
       });
       if (invoiceId) {
-        const inv = db.prepare('SELECT amount_paid FROM invoices WHERE id = ?').get(invoiceId) as { amount_paid: number };
-        db.prepare('UPDATE invoices SET amount_paid = ? WHERE id = ?').run(round2(inv.amount_paid + amount), invoiceId);
+        const inv = db.prepare('SELECT amount_paid, total FROM invoices WHERE id = ? AND org_id = ?')
+          .get(invoiceId, ctx.orgId) as { amount_paid: number; total: number };
+        const newPaid = round2(inv.amount_paid + amount);
+        const nextStatus = newPaid >= inv.total - 0.01 ? 'PAID' : 'PARTIAL';
+        db.prepare("UPDATE invoices SET amount_paid = ?, status = ?, updated_at = datetime('now') WHERE id = ? AND org_id = ?")
+          .run(newPaid, nextStatus, invoiceId, ctx.orgId);
       }
       if (purchaseId) {
         const pur = db.prepare('SELECT amount_paid, total FROM purchases WHERE id = ?').get(purchaseId) as {

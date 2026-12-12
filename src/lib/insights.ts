@@ -268,7 +268,7 @@ export function generateInsights(orgId: string): Insight[] {
     category: 'GST',
     severity: netGst > 50000 ? 'warning' : 'info',
     title: netGst > 0 ? `Net GST payable this month: ${compactMoney(netGst)}` : `Input credit exceeds output tax by ${compactMoney(Math.abs(netGst))}`,
-    body: `Output tax ${compactMoney(gstOut.s)} minus eligible ITC ${compactMoney(gstIn.s)}. File GSTR-1 by the 11th and GSTR-3B by the 20th to avoid late fees.`,
+    body: `Output tax ${compactMoney(gstOut.s)} minus purchase tax recorded in books ${compactMoney(gstIn.s)} (eligibility not verified). File GSTR-1 by the 11th and GSTR-3B by the 20th to avoid late fees.`,
     metric: compactMoney(netGst),
     action: 'Open GST & Compliance to review the return',
   });
@@ -292,7 +292,7 @@ export function generateInsights(orgId: string): Insight[] {
         category: 'GST',
         severity: 'success',
         title: 'ITC reconciliation is clean',
-        body: 'All purchase invoices match GSTR-2B for this month. Input credit is fully claimable.',
+        body: 'Recorded purchase invoice amounts match the imported GSTR-2B records for this month. This match does not establish statutory ITC eligibility.',
         metric: '100% matched',
       });
     }

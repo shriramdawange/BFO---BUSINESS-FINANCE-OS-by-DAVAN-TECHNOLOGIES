@@ -22,9 +22,16 @@ export async function POST(req: Request) {
     orgId: ctx.orgId,
     userId: ctx.auth.user.id,
     userName: ctx.auth.user.name,
-    action: action === 'file' ? 'GST_RETURN_FILED' : 'GST_RETURN_MARKED_READY',
+    action: action === 'file' ? 'GST_RETURN_MANUALLY_CONFIRMED' : 'GST_RETURN_MARKED_READY',
     entity: 'gst_filing',
     details: { period, kind },
   });
-  return json({ ok: true, status: action === 'file' ? 'FILED' : 'READY' });
+  return json({
+    ok: true,
+    status: action === 'file' ? 'FILED' : 'READY',
+    confirmationOnly: action === 'file',
+    notice: action === 'file'
+      ? 'Manual confirmation recorded only. DAVAN did not submit this return to the GST portal or an authorised GSP.'
+      : 'Return summary marked ready for review. No GST portal submission was made.',
+  });
 }

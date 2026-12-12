@@ -25,6 +25,40 @@ export interface ReqCtx {
 }
 
 /**
+ * Reject browser write requests that come from a different origin.
+ * Non-browser clients that omit Origin remain usable; Fetch Metadata still
+ * blocks requests explicitly marked as cross-site.
+ */
+export function assertSameOrigin(req: Request): Response | null {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase())) return null;
+
+  if (req.headers.get('sec-fetch-site')?.toLowerCase() === 'cross-site') {
+    return err('Cross-site requests are not allowed', 403);
+  }
+
+  const origin = req.headers.get('origin');
+  if (!origin) return null;
+
+  try {
+    const requestUrl = new URL(req.url);
+    const proto = (req.headers.get('x-forwarded-proto') || requestUrl.protocol.replace(':', ''))
+      .split(',')[0]
+      .trim()
+      .replace(/:$/, '');
+    const host = (req.headers.get('x-forwarded-host') || req.headers.get('host') || requestUrl.host)
+      .split(',')[0]
+      .trim();
+    const expectedOrigin = new URL(proto + '://' + host).origin;
+    if (new URL(origin).origin !== expectedOrigin) {
+      return err('Request origin does not match this application', 403);
+    }
+  } catch {
+    return err('Invalid request origin', 403);
+  }
+  return null;
+}
+
+/**
  * Standard guard for org-scoped API routes:
  * 401 when logged out, 404 when org missing/foreign, 403 when action denied.
  */
@@ -32,6 +66,8 @@ export async function guard(
   req: Request,
   action?: Action,
 ): Promise<ReqCtx | Response> {
+  const originError = assertSameOrigin(req);
+  if (originError) return originError;
   const auth = await getAuth();
   if (!auth) return err('Not authenticated', 401);
   const url = new URL(req.url);

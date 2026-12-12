@@ -40,7 +40,7 @@ export async function createSession(userId: string): Promise<string> {
     sameSite: 'lax',
     path: '/',
     expires: new Date(expires),
-    secure: process.env.NODE_ENV === 'production' && process.env.INSECURE_TLS !== '1',
+    secure: process.env.NODE_ENV === 'production',
   });
   return token;
 }
@@ -127,7 +127,7 @@ export async function setActiveOrg(auth: AuthContext, orgId: string): Promise<bo
     sameSite: 'lax',
     path: '/',
     maxAge: 60 * 60 * 24 * 30,
-    secure: process.env.NODE_ENV === 'production' && process.env.INSECURE_TLS !== '1',
+    secure: process.env.NODE_ENV === 'production',
   });
   return true;
 }

@@ -10,7 +10,8 @@
     "db:seed": "tsx scripts/seed.ts",
     "db:reset": "tsx scripts/reset.ts",
     "typecheck": "tsc --noEmit",
-    "smoke": "tsx scripts/smoke.ts"
+    "smoke": "tsx scripts/smoke.ts",
+    "test": "tsx --test tests/gst.test.ts tests/rbac.test.ts"
   },
   "dependencies": {
     "@fontsource/manrope": "^5.3.2",

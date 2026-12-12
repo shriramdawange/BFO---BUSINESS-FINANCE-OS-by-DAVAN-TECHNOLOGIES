@@ -2,12 +2,14 @@ import { db, tx } from '@/lib/db';
 import { hashPassword, newId } from '@/lib/crypto';
 import { createSession } from '@/lib/auth';
 import { ensureSeeded } from '@/lib/bootstrap';
-import { json, err, readJson, requireFields } from '@/lib/api';
+import { json, err, readJson, requireFields, assertSameOrigin } from '@/lib/api';
 import { ensureAccounts } from '@/lib/accounting';
 import { isValidGstin, STATE_CODES } from '@/lib/gst';
 import { writeAudit } from '@/lib/audit';
 
 export async function POST(req: Request) {
+  const originError = assertSameOrigin(req);
+  if (originError) return originError;
   await ensureSeeded();
   const body = await readJson(req);
   const missing = requireFields(body, ['name', 'email', 'password', 'orgName']);
