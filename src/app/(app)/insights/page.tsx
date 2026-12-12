@@ -1,4 +1,6 @@
 import { generateInsights, automationSuggestions } from '@/lib/insights';
+import { aiEnabled, aiModel } from '@/lib/ai';
+import { AiInsightsPanel } from '@/components/ai-insights';
 import { getAuth, resolveOrgId } from '@/lib/auth';
 import { ensureSeeded } from '@/lib/bootstrap';
 import { PageHeader, Card, Badge } from '@/components/ui';
@@ -52,6 +54,12 @@ export default async function InsightsPage() {
             {counts[s] || 0} {SEVERITY_META[s].label}
           </span>
         ))}
+      </div>
+
+      <AiInsightsPanel ai={{ enabled: aiEnabled(), model: aiModel() }} />
+
+      <div className="mb-4 flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-ink-400">
+        Rule-based signals · computed live
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

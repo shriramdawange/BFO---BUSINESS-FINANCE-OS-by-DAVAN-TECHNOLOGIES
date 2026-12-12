@@ -1,6 +1,7 @@
 import { db } from '@/lib/db';
 import { guard, json, err, readJson } from '@/lib/api';
 import { isValidGstin, STATE_CODES } from '@/lib/gst';
+import { normalizePlan, PLANS } from '@/lib/plans';
 import { writeAudit } from '@/lib/audit';
 
 export async function GET(req: Request) {
@@ -17,6 +18,13 @@ export async function PATCH(req: Request) {
   const gstin = b.gstin !== undefined ? String(b.gstin || '').toUpperCase().trim() || null : undefined;
   if (gstin && !isValidGstin(gstin)) return err('GSTIN format is invalid', 422);
   const stateCode = gstin ? gstin.slice(0, 2) : b.state_code;
+
+  if (b.plan !== undefined) {
+    const plan = normalizePlan(b.plan);
+    db.prepare('UPDATE organizations SET plan = ? WHERE id = ?').run(plan, ctx.orgId);
+    writeAudit({ orgId: ctx.orgId, userId: ctx.auth.user.id, userName: ctx.auth.user.name, action: 'PLAN_CHANGED', entity: 'organization', entityId: ctx.orgId, details: { plan } });
+    return json({ ok: true, plan: PLANS[plan] });
+  }
 
   db.prepare(
     `UPDATE organizations SET name = COALESCE(?, name), legal_name = COALESCE(?, legal_name),

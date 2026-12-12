@@ -119,6 +119,26 @@ export default async function DashboardPage({
     )
     .all(orgId) as Array<Record<string, any>>;
 
+  const setup = db
+    .prepare(
+      `SELECT
+        (SELECT COUNT(*) FROM products WHERE org_id = ?) products,
+        (SELECT COUNT(*) FROM invoices WHERE org_id = ?) invoices,
+        (SELECT COUNT(*) FROM purchases WHERE org_id = ?) purchases,
+        (SELECT COUNT(*) FROM memberships WHERE org_id = ?) members,
+        (SELECT COALESCE(gstin,'') FROM organizations WHERE id = ?) gstin`,
+    )
+    .get(orgId, orgId, orgId, orgId, orgId) as Record<string, any>;
+
+  const setupSteps = [
+    { done: setup.products > 0, label: 'Add your first product', href: '/products/new' },
+    { done: setup.invoices > 0, label: 'Make your first sale at POS', href: '/pos' },
+    { done: setup.purchases > 0, label: 'Record a supplier purchase', href: '/purchases/new' },
+    { done: !!setup.gstin, label: 'Set your GSTIN', href: '/settings' },
+    { done: setup.members > 1, label: 'Invite your staff', href: '/team' },
+  ];
+  const setupPending = setupSteps.filter((x) => !x.done);
+
   const insights = generateInsights(orgId).slice(0, 4);
   const gstNet = round2(gst.output - gst.input);
   const ar = k.receivables;
@@ -140,6 +160,32 @@ export default async function DashboardPage({
           </>
         }
       />
+
+      {setupPending.length ? (
+        <Card className="mb-5 p-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p className="text-xs font-bold uppercase tracking-widest text-ink-400">
+              Finish setup · {setupSteps.length - setupPending.length}/{setupSteps.length}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {setupSteps.map((step) => (
+                <Link
+                  key={step.label}
+                  href={step.href}
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                    step.done
+                      ? 'border-[#cce9dc] bg-[#e9f6f0] text-[#16835d]'
+                      : 'border-ink-200 bg-white text-ink-600 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700'
+                  }`}
+                >
+                  {step.done ? '✓ ' : '→ '}
+                  {step.label}
+                </Link>
+              ))}
+            </div>
+          </div>
+        </Card>
+      ) : null}
 
       {/* KPI row */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 xl:grid-cols-6">

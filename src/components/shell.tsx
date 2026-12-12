@@ -2,8 +2,9 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { NotificationBell } from '@/components/notification-bell';
 import { usePathname, useRouter } from 'next/navigation';
-import {
+import { Wallet, Bot,
   LayoutDashboard, ReceiptText, ShoppingCart, Package, Boxes, Users, Truck,
   Calculator, Landmark, Sparkles, Briefcase, ShieldCheck, Settings, LogOut,
   Menu, X, ChevronDown, Building2, UserRound, FileText, ScanLine, BookOpenCheck,
@@ -36,6 +37,7 @@ const NAV: Array<{
   {
     section: 'Business',
     items: [
+      { href: '/pos', label: 'POS Billing', icon: ScanLine },
       { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { href: '/invoices', label: 'Invoices', icon: ReceiptText, match: (p) => p.startsWith('/invoices') },
       { href: '/purchases', label: 'Purchases', icon: ShoppingCart, match: (p) => p.startsWith('/purchases') },
@@ -51,6 +53,8 @@ const NAV: Array<{
       { href: '/accounting', label: 'Accounting', icon: Calculator, match: (p) => p.startsWith('/accounting'), roles: ['OWNER', 'MANAGER', 'ACCOUNTANT'] },
       { href: '/gst', label: 'GST & Compliance', icon: Landmark, match: (p) => p.startsWith('/gst'), roles: ['OWNER', 'MANAGER', 'ACCOUNTANT'] },
       { href: '/insights', label: 'AI Insights', icon: Sparkles },
+      { href: '/expenses', label: 'Expenses', icon: Wallet },
+      { href: '/assistant', label: 'AI Assistant', icon: Bot },
     ],
   },
   {
@@ -161,14 +165,14 @@ export function AppShell({
             <Sparkles size={12} /> AI Assistant
           </p>
           <p className="mt-1 text-[11px] leading-relaxed text-ink-400">
-            Ask insights to surface risks, GST dues and stock alerts on the AI Insights page.
+            Ask your books anything — overdue, GST dues, stock alerts — or generate fresh insights.
           </p>
           <Link
-            href="/insights"
+            href="/assistant"
             onClick={() => setMobileOpen(false)}
             className="mt-2 inline-block text-[11px] font-semibold text-white hover:underline"
           >
-            Open insights →
+            Open assistant →
           </Link>
         </div>
         <button onClick={logout} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-ink-400 hover:bg-white/10 hover:text-white">
@@ -249,6 +253,7 @@ export function AppShell({
           </div>
 
           <div className="ml-auto flex items-center gap-3">
+            <NotificationBell />
             <Link href="/purchases/ocr" className="hidden btn-secondary btn-sm md:inline-flex" title="AI capture a purchase invoice">
               <ScanLine size={14} /> OCR Capture
             </Link>

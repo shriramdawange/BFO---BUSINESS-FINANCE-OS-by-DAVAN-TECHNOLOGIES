@@ -54,6 +54,34 @@ export async function POST(req: Request) {
     supplierGstin = s.gstin;
     supplierState = s.state_code;
   }
+
+  // Duplicate supplier invoice detection (tenant-scoped): same supplier + same bill number.
+  const refNo = String(b.supplier_invoice_no || b.number || '').trim();
+  if (refNo && !b.force) {
+    const dup = db
+      .prepare(
+        `SELECT number, invoice_date, supplier_name FROM purchases
+         WHERE org_id = ? AND status != 'CANCELLED'
+           AND (upper(number) = upper(?) OR upper(COALESCE(supplier_invoice_no,'')) = upper(?))
+           AND (
+             (COALESCE(?, '') != '' AND upper(COALESCE(supplier_gstin,'')) = upper(?))
+             OR (COALESCE(?, '') = '' AND lower(supplier_name) = lower(?))
+           )
+         LIMIT 1`,
+      )
+      .get(
+        ctx.orgId, refNo, refNo,
+        supplierGstin || '', supplierGstin || '',
+        supplierGstin || '', supplierName || '',
+      ) as { number: string; invoice_date: string; supplier_name: string } | undefined;
+    if (dup) {
+      return err(
+        `Possible duplicate: supplier bill ${refNo} already recorded as ${dup.number} (${dup.supplier_name}, ${dup.invoice_date}). Resubmit with force: true to keep both.`,
+        409,
+        { code: 'DUPLICATE_PURCHASE', existing: dup },
+      );
+    }
+  }
   if (!supplierName) return err('Select a supplier or enter a supplier name', 422);
 
   const interState = supplierState !== org.state_code;
@@ -113,14 +141,24 @@ export async function POST(req: Request) {
   const roundOff = round2(total - gross);
 
   const purchaseId = newId('pur');
-  const number = String(b.number || '').trim() || nextDocNumber(ctx.orgId, 'PURCHASE');
+  const providedNo = String(b.number || '').trim();
+  let number = providedNo || nextDocNumber(ctx.orgId, 'PURCHASE');
+  if (providedNo) {
+    // org-unique doc number: on collision (force override / same bill no from
+    // another supplier) keep our own sequence; supplier bill no stays in
+    // supplier_invoice_no for duplicate detection.
+    const clash = db
+      .prepare('SELECT number FROM purchases WHERE org_id = ? AND number = ?')
+      .get(ctx.orgId, providedNo);
+    if (clash) number = nextDocNumber(ctx.orgId, 'PURCHASE');
+  }
 
   try {
     tx(() => {
       db.prepare(
         `INSERT INTO purchases (id, org_id, number, supplier_id, supplier_name, supplier_gstin, invoice_date, due_date,
-          status, source, ocr_confidence, subtotal, tax_total, round_off, total, amount_paid, notes, raw_text, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'RECEIVED', ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+          status, source, ocr_confidence, subtotal, tax_total, round_off, total, amount_paid, notes, raw_text, created_by, supplier_invoice_no)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'RECEIVED', ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
       ).run(
         purchaseId,
         ctx.orgId,
@@ -139,6 +177,7 @@ export async function POST(req: Request) {
         b.notes || null,
         b.raw_text || null,
         ctx.auth.user.id,
+        refNo || null,
       );
       items.forEach((it, i) => {
         const r = computeLine(it, interState);

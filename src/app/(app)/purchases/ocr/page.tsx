@@ -21,7 +21,7 @@ interface OcrLine {
   confidence: number;
 }
 interface OcrResult {
-  mode: 'parsed' | 'simulated';
+  mode: 'parsed' | 'simulated' | 'ai';
   filename: string | null;
   confidence: number;
   fields: Record<string, { value: string | number; confidence: number }>;
@@ -209,7 +209,7 @@ export default function OcrCapturePage() {
                 </div>
                 <p className="font-semibold text-ink-800">Drop a supplier invoice here</p>
                 <p className="mt-1 text-sm text-ink-500">
-                  .txt / .csv / .json are parsed for real · images & PDFs use demo-mode extraction
+                  .txt / .csv / .json parsed for real · images use AI vision OCR when configured · PDFs demo mode
                 </p>
                 <input
                   ref={fileRef}
@@ -282,8 +282,9 @@ export default function OcrCapturePage() {
               ))}
             </ol>
             <div className="mt-4 rounded-lg bg-ink-50 p-3 text-[11px] leading-relaxed text-ink-500">
-              <strong className="text-ink-700">Demo mode:</strong> image/PDF OCR uses a pre-extracted sample in this
-              build (no external AI keys). Text formats are parsed by a real rules engine.
+              <strong className="text-ink-700">Extraction modes:</strong> text formats use a real rules engine ·
+              images are read by AI vision when <code className="font-mono">OPENROUTER_API_KEY</code> is set
+              (otherwise demo mode) · PDFs use demo mode — export them as images for AI extraction.
             </div>
           </Card>
         </div>
@@ -297,8 +298,14 @@ export default function OcrCapturePage() {
                   <CheckCircle2 size={16} className="text-emerald-600" /> Extracted fields
                 </h2>
                 <div className="flex items-center gap-2">
-                  <Badge tone={result.mode === 'simulated' ? 'violet' : 'indigo'}>
-                    {result.mode === 'simulated' ? 'Demo-mode OCR' : 'Rules-engine parse'}
+                  <Badge
+                    tone={result.mode === 'simulated' ? 'violet' : result.mode === 'ai' ? 'blue' : 'indigo'}
+                  >
+                    {result.mode === 'simulated'
+                      ? 'Demo-mode OCR'
+                      : result.mode === 'ai'
+                        ? 'AI vision OCR'
+                        : 'Rules-engine parse'}
                   </Badge>
                   <Badge tone={confTone}>Confidence {confPct}%</Badge>
                 </div>

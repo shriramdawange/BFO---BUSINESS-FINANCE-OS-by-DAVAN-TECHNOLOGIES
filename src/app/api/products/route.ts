@@ -12,10 +12,10 @@ export async function GET(req: Request) {
       ? db
           .prepare(
             `SELECT p.*, COALESCE((SELECT SUM(qty) FROM inventory_levels il WHERE il.product_id = p.id), 0) AS stock
-             FROM products p WHERE p.org_id = ? AND (p.name LIKE ? OR p.sku LIKE ? OR p.hsn_code LIKE ?)
+             FROM products p WHERE p.org_id = ? AND (p.name LIKE ? OR p.sku LIKE ? OR p.hsn_code LIKE ? OR p.barcode LIKE ?)
              ORDER BY p.name`,
           )
-          .all(ctx.orgId, `%${q}%`, `%${q}%`, `%${q}%`)
+          .all(ctx.orgId, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`)
       : db
           .prepare(
             `SELECT p.*, COALESCE((SELECT SUM(qty) FROM inventory_levels il WHERE il.product_id = p.id), 0) AS stock
@@ -46,8 +46,8 @@ export async function POST(req: Request) {
   const id = newId('prd');
   db.prepare(
     `INSERT INTO products (id, org_id, sku, name, description, hsn_code, unit, gst_rate, sale_price,
-       purchase_price, opening_stock, reorder_level, image_url)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       purchase_price, opening_stock, reorder_level, image_url, barcode)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     ctx.orgId,
@@ -62,6 +62,7 @@ export async function POST(req: Request) {
     Number(b.opening_stock) || 0,
     Number(b.reorder_level) || 0,
     imageUrl,
+    b.barcode ? String(b.barcode).trim().toUpperCase().slice(0, 32) : null,
   );
   // opening stock into default warehouse
   const opening = Number(b.opening_stock) || 0;

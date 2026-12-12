@@ -2,10 +2,11 @@
  * Purchase invoice OCR / smart extraction.
  *
  * Real text extraction pipeline for .txt/.csv/.json uploads and pasted text:
- * regex + heuristic parsing of Indian GST invoice layouts. Images and PDFs are
- * accepted for the review workflow and returned with a clearly flagged
- * simulated extraction (demo mode) that the user edits before posting —
- * no third-party AI keys required for the hackathon build.
+ * regex + heuristic parsing of Indian GST invoice layouts. Images are sent to
+ * an OpenRouter vision model when OPENROUTER_API_KEY is configured (real AI
+ * extraction), otherwise they fall back to a clearly flagged simulated
+ * extraction (demo mode). PDFs stay in demo mode. The user always reviews
+ * and edits before posting.
  */
 
 export interface OcrLineItem {
@@ -19,7 +20,7 @@ export interface OcrLineItem {
 }
 
 export interface OcrResult {
-  mode: 'parsed' | 'simulated';
+  mode: 'parsed' | 'simulated' | 'ai';
   filename: string | null;
   confidence: number;
   fields: {
@@ -306,6 +307,148 @@ Grand Total: 36875.00`;
 
 function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+/** Clamp a model-provided number into a sane 0..1 confidence. */
+function conf(n: unknown, fallback = 0.8): number {
+  const v = typeof n === 'number' ? n : Number(n);
+  if (!Number.isFinite(v)) return fallback;
+  return Math.min(1, Math.max(0.05, v));
+}
+
+function numOr(v: unknown, fallback = 0): number {
+  const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/[^0-9.-]/g, ''));
+  return Number.isFinite(n) ? n : fallback;
+}
+
+interface AiOcrPayload {
+  supplier_name?: unknown;
+  supplier_gstin?: unknown;
+  invoice_no?: unknown;
+  invoice_date?: unknown;
+  subtotal?: unknown;
+  tax_total?: unknown;
+  total?: unknown;
+  items?: Array<{
+    description?: unknown;
+    hsn_code?: unknown;
+    qty?: unknown;
+    unit?: unknown;
+    unit_price?: unknown;
+    gst_rate?: unknown;
+    confidence?: unknown;
+  }>;
+  warnings?: unknown[];
+}
+
+/**
+ * Real vision OCR via OpenRouter: sends the image to a multimodal model and
+ * maps the JSON response onto OcrResult. Returns null when AI is disabled,
+ * the upstream call fails, or the model output is unusable — callers fall
+ * back to demo extraction so the workflow never breaks.
+ */
+export async function aiExtractInvoiceImage(
+  filename: string,
+  mimeType: string,
+  base64: string,
+): Promise<OcrResult | null> {
+  const { aiChat, aiEnabled, extractJson, aiModel } = await import('./ai');
+  if (!aiEnabled()) return null;
+
+  const schema = JSON.stringify({
+    supplier_name: 'string',
+    supplier_gstin: 'string or "" if illegible',
+    invoice_no: 'string',
+    invoice_date: 'YYYY-MM-DD or ""',
+    subtotal: 'number (INR, before tax)',
+    tax_total: 'number (INR)',
+    total: 'number (INR, grand total)',
+    items: [
+      { description: 'string', hsn_code: 'string or null', qty: 'number', unit: 'string', unit_price: 'number', gst_rate: 'number percent', confidence: '0..1' },
+    ],
+    warnings: ['string'],
+  });
+
+  const r = await aiChat({
+    messages: [
+      {
+        role: 'system',
+        content:
+          'You extract structured data from Indian GST tax invoices (supplier purchase invoices). ' +
+          'Return ONLY minified JSON matching this schema, no markdown, no commentary: ' +
+          schema +
+          ' Rules: money in INR numbers; gst_rate as percent (18 not 0.18); invoice_date as YYYY-MM-DD; ' +
+          'if a field is illegible use "" or 0 and explain in warnings; fill items with every visible line item.',
+      },
+      {
+        role: 'user',
+        content: `Extract this invoice image: ${filename}`,
+      },
+    ],
+    images: [{ mimeType, data: base64 }],
+    maxTokens: 1800,
+    temperature: 0,
+    timeoutMs: 90_000,
+  });
+  if (!r.ok) return null;
+
+  const p = extractJson<AiOcrPayload>(r.content);
+  if (!p || typeof p !== 'object') return null;
+
+  const items: OcrLineItem[] = Array.isArray(p.items)
+    ? p.items.slice(0, 30).map((it) => ({
+        description: String(it?.description ?? '').trim().slice(0, 200) || 'Item',
+        hsn_code: it?.hsn_code ? String(it.hsn_code).slice(0, 12) : null,
+        qty: Math.max(0, numOr(it?.qty, 1)),
+        unit: String(it?.unit ?? 'pcs').trim().slice(0, 12) || 'pcs',
+        unit_price: Math.max(0, round2(numOr(it?.unit_price))),
+        gst_rate: Math.max(0, numOr(it?.gst_rate, 18)),
+        confidence: conf(it?.confidence),
+      }))
+    : [];
+
+  const fieldConfs = [
+    conf(p.supplier_name ? 0.95 : 0.5),
+    conf(p.invoice_no ? 0.95 : 0.5),
+    conf(p.invoice_date ? 0.95 : 0.5),
+    conf(p.total ? 0.95 : 0.5),
+  ];
+  const overall = items.length
+    ? (fieldConfs.reduce((a, b) => a + b, 0) + items.reduce((s, i) => s + i.confidence, 0)) /
+      (fieldConfs.length + items.length)
+    : fieldConfs.reduce((a, b) => a + b, 0) / fieldConfs.length;
+
+  const dateRaw = String(p.invoice_date ?? '').trim();
+  const dateMatch = dateRaw.match(/(\d{4})-(\d{2})-(\d{2})/);
+  const isoDate = dateMatch ? `${dateMatch[1]}-${dateMatch[2]}-${dateMatch[3]}` : '';
+
+  const warnings: string[] = [`AI vision extraction (${r.model}) — review every field before posting.`];
+  if (Array.isArray(p.warnings)) {
+    for (const w of p.warnings.slice(0, 6)) {
+      const t = String(w ?? '').trim();
+      if (t) warnings.push(t.slice(0, 200));
+    }
+  }
+  if (!isoDate) warnings.push('Invoice date not clearly readable — set it manually.');
+  if (!items.length) warnings.push('No line items detected — add them before posting.');
+
+  return {
+    mode: 'ai',
+    filename,
+    confidence: Math.round(overall * 100) / 100,
+    fields: {
+      supplier_name: { value: String(p.supplier_name ?? '').trim().slice(0, 160), confidence: conf(p.supplier_name ? 0.95 : 0.4, 0.4) },
+      supplier_gstin: { value: String(p.supplier_gstin ?? '').trim().toUpperCase().slice(0, 15), confidence: conf(p.supplier_gstin ? 0.95 : 0.4, 0.4) },
+      invoice_no: { value: String(p.invoice_no ?? '').trim().slice(0, 40), confidence: conf(p.invoice_no ? 0.95 : 0.4, 0.4) },
+      invoice_date: { value: isoDate, confidence: conf(isoDate ? 0.95 : 0.4, 0.4) },
+      subtotal: { value: round2(Math.max(0, numOr(p.subtotal))), confidence: conf(p.subtotal ? 0.92 : 0.5, 0.5) },
+      tax_total: { value: round2(Math.max(0, numOr(p.tax_total))), confidence: conf(p.tax_total ? 0.92 : 0.5, 0.5) },
+      total: { value: round2(Math.max(0, numOr(p.total))), confidence: conf(p.total ? 0.95 : 0.5, 0.5) },
+    },
+    items,
+    raw_text: `AI vision extraction from ${filename} via ${aiModel()}`,
+    warnings,
+  };
 }
 
 export const SAMPLE_INVOICE_TEXT = `TAX INVOICE

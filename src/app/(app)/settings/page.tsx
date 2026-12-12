@@ -3,6 +3,8 @@ import { getAuth, resolveOrgId } from '@/lib/auth';
 import { ensureSeeded } from '@/lib/bootstrap';
 import { PageHeader, Card, Badge } from '@/components/ui';
 import { SettingsForm } from '@/components/settings-form';
+import { PlanCard } from '@/components/plan-card';
+import { planSnapshot } from '@/lib/plans';
 import { ResetDemo } from '@/components/reset-demo';
 import { Building2, Landmark, ReceiptText, ShieldCheck } from 'lucide-react';
 import { plain } from '@/lib/plain';
@@ -35,6 +37,10 @@ export default async function SettingsPage() {
         subtitle="Business profile, GST identity, invoicing defaults and banking details — these flow into invoices, returns and reports."
         actions={<Badge tone="indigo"><ShieldCheck size={11} /> Owner access</Badge>}
       />
+
+      <div className="mb-5">
+        <PlanCard snapshot={plain(planSnapshot(orgId)) as never} canManage />
+      </div>
 
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-5">
         <Mini icon={<ReceiptText size={15} />} label="Invoices" value={String(stats.invoices)} />
